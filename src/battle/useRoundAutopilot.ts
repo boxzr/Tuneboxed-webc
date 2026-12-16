@@ -46,7 +46,7 @@ export function useRoundAutopilot({
   // Drives the deadline check; a timestamp on its own never re-renders.
   const [tick, setTick] = useState(0);
   useEffect(() => {
-    if (phase !== 'picking') return;
+    if (phase !== 'picking' && phase !== 'playing') return;
     const t = setInterval(() => setTick((n) => n + 1), 1000);
     return () => clearInterval(t);
   }, [phase]);
@@ -57,6 +57,12 @@ export function useRoundAutopilot({
    * Nothing else does this. The songs would finish, the room would sit on a
    * silent now-playing card, and the only way out would be a reload. The ref
    * makes sure a re-render during the call does not fire it twice.
+   *
+   * `tick` has to be a dependency. `playbackFinished` is read off the clock
+   * while rendering, and if the render that first sees it true is one React
+   * throws away (a poll that changed nothing landing in the same moment),
+   * React still remembers the new value, never sees it change again, and the
+   * room hangs on the last song. It is also what makes the retry below real.
    */
   const advancedRef = useRef<string | null>(null);
   useEffect(() => {
@@ -68,7 +74,7 @@ export function useRoundAutopilot({
       // Let the next tick retry rather than stranding the room.
       advancedRef.current = null;
     });
-  }, [isHost, token, phase, playbackFinished, round?.id]);
+  }, [isHost, token, phase, playbackFinished, round?.id, tick]);
 
   /*
    * Close the picking phase the moment the clock runs out.

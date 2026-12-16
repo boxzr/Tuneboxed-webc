@@ -679,7 +679,14 @@ export async function setFighterLoadout(
 ): Promise<void> {
   try {
     await rpc<void>('battle_set_loadout', { p_token: token, p_loadout: loadout });
-  } catch {
+  } catch (err) {
+    // A database from before walkout dances only takes the seven-part look.
+    // Saving that keeps the boxer they built; only the dance falls back.
+    const parts = loadout.split('.');
+    if (err instanceof BattleError && err.code === 'BATTLE_LOADOUT_INVALID' && parts.length > 8) {
+      await rpc<void>('battle_set_loadout', { p_token: token, p_loadout: parts.slice(0, 8).join('.') });
+      return;
+    }
     const { error } = await supabase
       .from('battle_players')
       .update({ avatar_seed: loadout })
