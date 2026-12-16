@@ -240,7 +240,7 @@ export const en = {
       {
         heading: 'Odd numbers of players',
         paragraphs: [
-          'A bracket needs pairs. When the count is odd, byes are spread across the first stage rather than piled at the end, so at most one player per matchup sits it out. A bye moves you to the next stage without playing. In TuneBoxed mode you pick again there; in Classic you keep the song you locked in.',
+          'A bracket needs pairs. Everyone who can be paired is paired. A bye only happens when the count is odd, and only one player sits out — the rest fight. A bye moves you to the next stage without playing. In TuneBoxed mode you pick again there; in Classic you keep the song you locked in.',
           'If you ever reach a matchup with nobody opposite you, you take it without a round rather than waiting for an opponent who is never coming.',
         ],
       },

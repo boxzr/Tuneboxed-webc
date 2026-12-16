@@ -11,8 +11,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "node --test src/**/*.test.ts scripts/**/*.test.mjs",
-    "predeploy": "npm run build",
-    "deploy": "gh-pages -d dist"
+    "predeploy": "npm run build && node scripts/check-deploy.mjs",
+    "deploy": "gh-pages -d dist --nojekyll"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.0",

@@ -182,7 +182,10 @@ export default function BattleTV() {
     round,
     submissions,
     token,
-    prefer: true,
+    // A board opened from a player's seat must not take the count. Reporting
+    // is host-only, and a non-host prefer loop was posting an empty tally
+    // several times a second.
+    prefer: isHost && !demo,
   });
 
   const pick = usePickSeconds();
@@ -609,6 +612,7 @@ export default function BattleTV() {
             walkSeconds={demoLoop ? (DEMO_WALK_TICKS * 700) / 1000 : playback.perSong}
             walkOffset={demoLoop ? (demoLoop.demo_walk_tick ?? 0) * 0.7 : playback.offset}
             fightKey={demoFight ?? round.id}
+            sound={!demo}
             chatChannel={room.host_twitch_login}
             roundLabel={isBracket ? `Round ${room.round_number}` : `Round ${room.round_number} of ${PARTY_ROUNDS}`}
             fans={spectators(players, fight.a.name, fight.b.name)}

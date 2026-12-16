@@ -135,12 +135,29 @@ export function parseClear(line: string): ChatClear | null {
  * counting "1" inside "that was 1 of the best" would quietly corrupt the
  * result, so only a message that is exactly the digit counts.
  */
+/**
+ * A bare "1" sometimes arrives wrapped in invisible characters, or as a
+ * fullwidth digit from a phone keyboard. Those are still a vote. Anything
+ * with other letters is still chatter and does not count.
+ */
+export function normalizeVoteText(text: string): string {
+  return text
+    .replace(/[\u200b\u200c\u200d\ufeff\u2060]/g, '')
+    .replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0))
+    .trim();
+}
+
 export function parseVote(text: string, options: number): number | null {
-  const trimmed = text.trim();
+  const trimmed = normalizeVoteText(text);
   if (!/^[0-9]+$/.test(trimmed)) return null;
   const n = Number(trimmed);
   if (!Number.isInteger(n) || n < 1 || n > options) return null;
   return n;
+}
+
+/** The server has accepted the nick. JOIN before this is ignored. */
+export function isIrcReady(line: string): boolean {
+  return line.includes(' 001 ') || line.includes(' GLOBALUSERSTATE ');
 }
 
 export interface ChatConnection {
@@ -163,31 +180,54 @@ export function connectToChat(
 ): ChatConnection {
   let socket: WebSocket | null = null;
   let closed = false;
+  let joined = false;
   let attempt = 0;
   let retry: ReturnType<typeof setTimeout> | null = null;
+  let joinFallback: ReturnType<typeof setTimeout> | null = null;
+
+  const join = () => {
+    if (closed || !socket) return;
+    // Sent twice on purpose. A JOIN that raced ahead of the welcome is
+    // ignored, and the one after 001 has to still go out.
+    socket.send(`JOIN #${channel.toLowerCase()}`);
+    if (joinFallback) clearTimeout(joinFallback);
+    if (!joined) {
+      joined = true;
+      onStatus?.(true);
+    }
+  };
 
   const open = () => {
     if (closed) return;
+    joined = false;
+    if (joinFallback) clearTimeout(joinFallback);
     socket = new WebSocket(IRC_URL);
 
     socket.onopen = () => {
       attempt = 0;
+      // Anonymous read. PASS is required; a bare NICK is rejected and the
+      // socket closes before any chat arrives. JOIN before the 001 welcome
+      // is ignored, which is why a socket opened at the bell saw nothing.
+      socket?.send('CAP REQ :twitch.tv/tags twitch.tv/commands');
+      socket?.send('PASS SCHMOOPIIE');
       // Any justinfan nick is accepted anonymously. The suffix is random so
       // two tabs on the same machine do not collide.
-      if (onLine) socket?.send('CAP REQ :twitch.tv/tags twitch.tv/commands');
       socket?.send(`NICK justinfan${Math.floor(Math.random() * 100000)}`);
-      socket?.send(`JOIN #${channel.toLowerCase()}`);
-      onStatus?.(true);
+      // Some edges never send 001. Join anyway rather than sitting mute.
+      joinFallback = setTimeout(join, 4000);
     };
 
     socket.onmessage = (event) => {
       for (const line of String(event.data).split('\r\n')) {
         if (!line) continue;
-        // Twitch drops the connection if pings go unanswered.
-        if (line.startsWith('PING')) {
-          socket?.send('PONG :tmi.twitch.tv');
+        // Twitch drops the connection if pings go unanswered. Tags, when
+        // present, sit in front of the command, so the check is on the rest.
+        const command = line.startsWith('@') ? line.slice(line.indexOf(' ') + 1) : line;
+        if (command.startsWith('PING')) {
+          socket?.send(command.replace('PING', 'PONG'));
           continue;
         }
+        if (isIrcReady(line)) join();
         onLine?.(line);
         const msg = parsePrivmsg(line);
         if (msg) onMessage(msg);
@@ -195,6 +235,7 @@ export function connectToChat(
     };
 
     socket.onclose = () => {
+      if (joinFallback) clearTimeout(joinFallback);
       onStatus?.(false);
       if (closed) return;
       // Capped so a channel that is offline for a while does not turn into a
@@ -212,6 +253,7 @@ export function connectToChat(
     close: () => {
       closed = true;
       if (retry) clearTimeout(retry);
+      if (joinFallback) clearTimeout(joinFallback);
       socket?.close();
     },
   };

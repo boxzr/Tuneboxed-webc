@@ -55,10 +55,10 @@ export function useBattleRound(room: BattleRoom | null) {
     void refresh();
   }, [refresh]);
 
-  const finished = room?.status === 'complete';
-
+  // Kept alive on the champion screen so a rematch, which creates a new
+  // round on this room, shows up without a reload.
   useEffect(() => {
-    if (!roomId || finished) return;
+    if (!roomId) return;
 
     const channel = supabase
       .channel(`battle-round:${roomId}`)
@@ -82,16 +82,16 @@ export function useBattleRound(room: BattleRoom | null) {
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [roomId, refresh, finished]);
+  }, [roomId, refresh]);
 
   // Realtime covers the normal case; this catches a dropped socket, which
   // during a live stream is the difference between a stalled room and a
-  // slightly late update. A finished room has nowhere left to go.
+  // slightly late update. It also keeps running once the room is complete,
+  // because the host can start the same room over.
   useEffect(() => {
-    if (finished) return;
     const t = setInterval(() => void refresh(), 6000);
     return () => clearInterval(t);
-  }, [refresh, finished]);
+  }, [refresh]);
 
   return { ...state, refresh };
 }
