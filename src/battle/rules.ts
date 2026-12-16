@@ -133,4 +133,4 @@ export function clipsFinished(elapsedSeconds: number, total: number, perSong = C
 export const PARTY_ROUNDS = 3;
 
 /** Seconds to vote once the songs have played. */
-export const VOTE_SECONDS = 60;
+export const VOTE_SECONDS = 30;

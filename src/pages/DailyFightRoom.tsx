@@ -8,8 +8,8 @@ import {
   type DailyBout,
   type DailyFightCard,
   type DailyFighter,
-  ROUND_NAMES,
   bracketFor,
+  roundTitle,
   fetchDailyFight,
   isBye,
 } from '../lib/dailyFight';
@@ -235,8 +235,9 @@ export default function DailyFightRoom() {
           walkSeconds={WALK_SECONDS}
           walkOffset={walking ? ((step % WALK_TICKS) * TICK_MS) / 1000 : 0}
           fightKey={`${card.day}-${boutKey(bout)}`}
+          sound
           chatChannel={null}
-          roundLabel={ROUND_NAMES[bout.round]}
+          roundLabel={roundTitle(bout.round, rounds.length)}
           scoreUnit="likes"
         />
         <div className="df-controls" role="toolbar" aria-label="Fight controls">
@@ -290,7 +291,7 @@ export default function DailyFightRoom() {
       <div className="df-bracket">
         {rounds.map((round, r) => (
           <section key={r} className="df-round">
-            <h2 className="df-round__name">{ROUND_NAMES[r]}</h2>
+            <h2 className="df-round__name">{roundTitle(r, rounds.length)}</h2>
             <div className="df-round__bouts">
               {round.map((b) => {
                 const shown = revealed.has(boutKey(b)) || (r === 0 && isBye(b));

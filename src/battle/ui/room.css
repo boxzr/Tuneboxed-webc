@@ -362,6 +362,7 @@
   border: 1.5px solid var(--tb-border);
   border-radius: var(--tb-r-control);
   background: var(--tb-surface);
+  color: var(--tb-ink);
   font-family: inherit;
   text-align: left;
   cursor: pointer;
@@ -412,6 +413,8 @@
 }
 
 .bt-choice:disabled {
+  color: var(--tb-ink);
+  opacity: 1;
   cursor: default;
 }
 
@@ -475,6 +478,7 @@
    about to vote for, so a title long enough to be cut off is exactly the one
    they need to read. The artist below it still truncates. */
 .bt-choice__text strong {
+  color: var(--tb-ink);
   font-size: 0.95rem;
   font-weight: 700;
   overflow-wrap: break-word;

@@ -68,9 +68,11 @@ export function useBattleRoom(roomId: string | null, token: string | null) {
 
   const finished = state.room?.status === 'complete';
 
-  // Realtime
+  // Realtime stays up after the champion screen. "Run it back" writes a new
+  // status on this same room, and a tab that unsubscribed at the final
+  // whistle never hears it.
   useEffect(() => {
-    if (!roomId || finished) return;
+    if (!roomId) return;
 
     const channel = supabase
       .channel(`battle:${roomId}`)
@@ -94,14 +96,16 @@ export function useBattleRoom(roomId: string | null, token: string | null) {
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [roomId, refresh, finished]);
+  }, [roomId, refresh]);
 
-  // Polling fallback
+  // Polling covers a dropped socket, including after the game ends. A
+  // finished room can still be restarted, and this is how a tab that missed
+  // the realtime event catches the new lobby.
   useEffect(() => {
-    if (!roomId || finished) return;
+    if (!roomId) return;
     const t = setInterval(() => void refresh(), POLL_MS);
     return () => clearInterval(t);
-  }, [roomId, refresh, finished]);
+  }, [roomId, refresh]);
 
   // Presence
   useEffect(() => {

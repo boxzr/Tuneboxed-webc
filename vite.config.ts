@@ -10,6 +10,9 @@ export default defineConfig({
     sourcemap: true,
     rollupOptions: {
       output: {
+        // GitHub Pages runs Jekyll unless told not to, and Jekyll drops any file
+        // whose name starts with an underscore, so a chunk called _lib is a 404.
+        chunkFileNames: (chunk) => `assets/${chunk.name.replace(/^_+/, '')}-[hash].js`,
         // Libraries change far less often than the app, so keeping them in
         // their own files lets returning visitors reuse them from cache.
         manualChunks(id) {

@@ -17,6 +17,7 @@ import { pickWalkStyles } from "../../fight3d/walkStyles";
 import { encoreFor } from "../../fight3d/dances";
 import { cornerLoadout, type FighterLoadout } from "../../fight3d/loadout";
 import type { RefCall } from "../../fight3d/Referee";
+import { playBell, playCheer, playKnockout, playPunch } from "../fightSfx";
 import "./fight.css";
 
 // three.js is most of the site's weight. Splitting it out lets the scoreboard,
@@ -97,6 +98,7 @@ export default function BoxingMatch({
   fightKey = "",
   scoreUnit = "votes",
   voteBoost = true,
+  sound = false,
 }: {
   a: Fighter;
   b: Fighter;
@@ -123,6 +125,8 @@ export default function BoxingMatch({
    * one vote reads as one punch and three in a row as the combo.
    */
   voteBoost?: boolean;
+  /** Bell, punches and the decision. Off for the looping homepage demo. */
+  sound?: boolean;
 }) {
   const judged = judgeName !== null;
   const score = fightScore(a.votes, b.votes);
@@ -174,6 +178,33 @@ export default function BoxingMatch({
     [fightKey, a.name, a.songTitle, b.name, b.songTitle],
   );
   const call: RefCall = intro ? "intro" : decided ? "over" : "fight";
+  const heardBeat = useRef(beat);
+  useEffect(() => {
+    if (!sound || bell !== "round") return;
+    playBell();
+  }, [sound, bell, fightKey]);
+  useEffect(() => {
+    if (beat === heardBeat.current) return;
+    heardBeat.current = beat;
+    const strike = (pose: string) =>
+      pose === "jab" ||
+      pose === "cross" ||
+      pose === "hook" ||
+      pose === "body" ||
+      pose === "uppercut" ||
+      pose === "flurry" ||
+      pose === "combo";
+    // The director also bumps the beat when it throws a tally away and
+    // returns to idle. That is not a punch.
+    if (!sound || intro || decided || phase !== "judging") return;
+    if (!strike(rawA) && !strike(rawB)) return;
+    playPunch(hits > 0 ? hits : 1);
+  }, [beat, hits, sound, intro, decided, phase, rawA, rawB]);
+  useEffect(() => {
+    if (!sound || !decided) return;
+    if (floored) playKnockout();
+    else playCheer();
+  }, [sound, decided, floored, fightKey]);
 
   return (
     <div
