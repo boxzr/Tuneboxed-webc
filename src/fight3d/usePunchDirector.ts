@@ -34,7 +34,7 @@ interface Live {
 }
 
 function holdFor(event: PunchEvent): number {
-  if (event.kind === 'combo') return comboDuration(event.hits ?? 3) * 1000 + 350;
+  if (event.kind === 'combo') return comboDuration(event.hits ?? 3) * 1000 + 1250;
   return PUNCH_HOLD_MS[event.kind as PunchKind];
 }
 

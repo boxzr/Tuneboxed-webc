@@ -53,6 +53,21 @@ const fr: Copy = {
     streamersLink: 'L’installer sur ton stream',
   },
 
+  builder: {
+    title: "Crée ton boxeur",
+    sub: "Choisis la couleur, la tenue et le gabarit. Ton boxeur est enregistré et entre sur le ring avec ton morceau.",
+    colour: "Couleur",
+    head: "Tête",
+    flag: "Drapeau",
+    trunks: "Short",
+    gloves: "Gants",
+    boots: "Bottes",
+    build: "Gabarit",
+    builds: ["Léger", "Moyen", "Lourd"],
+    random: "Au hasard",
+    preview: "Ton boxeur",
+  },
+
   tutorial: {
     kicker: "Comment jouer",
     title: "Compris en 30 secondes",

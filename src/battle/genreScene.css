@@ -13,3 +13,12 @@
   height: 100%;
   display: block;
 }
+
+/* The prompt still colours the room, but as light in a dark hall: the board's
+   type is off-white and has to read on every one of these. */
+.tv-scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(16, 14, 20, 0.74);
+}

@@ -1,0 +1,869 @@
+/* ---------- The site skin ----------
+   Home page and content pages. A dark hall, off-white type, one solid button.
+   Blue belongs to song 1 and orange to song 2; nothing else is allowed either
+   colour. Spacing is 8 / 16 / 24 / 40 / 64 / 104. In-game rooms take the same
+   values from styles/tokens.css. */
+:root {
+  --gutter: clamp(16px, 3.4vw, 56px);
+  --wrap: 1560px;
+  /* Everything, the nav included, starts on this one line down the left. */
+  --edge: max(var(--gutter), calc((100vw - var(--wrap)) / 2 + var(--gutter)));
+}
+
+/* Headings: Mona Sans at its natural width, sentence case, one size per line. */
+.hero__title,
+.builder h2,
+.live h2,
+.moves h2,
+.moves h3,
+.page-head .page-title,
+.page-section h2,
+.htp__title,
+.htp__name,
+.ring-form .battle-h1 {
+  font-family: var(--tb-font-headline);
+  font-stretch: 100%;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.home a:focus-visible,
+.home button:focus-visible,
+.App .nav-menu a:focus-visible,
+.page a:focus-visible,
+.page button:focus-visible,
+.page summary:focus-visible,
+.door a:focus-visible,
+.door button:focus-visible {
+  outline: 2px solid var(--tb-ink);
+  outline-offset: 3px;
+}
+
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tb-ink);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 5px;
+  cursor: pointer;
+}
+
+.text-link:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* ---------- Home ---------- */
+.App {
+  background: var(--tb-canvas);
+}
+
+.App .nav-menu,
+.page .page-nav {
+  padding: 8px var(--edge);
+}
+
+.home {
+  text-align: left;
+  color: var(--tb-ink);
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(340px, 400px) minmax(0, 1fr);
+  gap: 24px clamp(40px, 5vw, 88px);
+  align-items: center;
+  max-width: var(--wrap);
+  margin: 0 auto;
+  padding: 100px var(--gutter) 56px;
+}
+
+.hero__title {
+  margin: 0;
+  font-size: clamp(2.35rem, 3.15vw, 3.25rem);
+  line-height: 1.04;
+}
+
+.hero__side {
+  display: inline-block;
+}
+
+.hero__lede {
+  text-wrap: balance;
+  margin: 16px 0 24px;
+  color: var(--tb-ink-muted);
+  font-size: 1.12rem;
+  line-height: 1.45;
+}
+
+/* The board is the picture here, so it loses its card and the sentence under
+   it: the two buttons say the same thing and can be pressed. */
+.hero__board .fight {
+  padding: 0;
+  gap: 16px;
+  background: none;
+  border: 0;
+}
+
+.hero__board .fight__call,
+.hero__board .fight__meta,
+.hero__board .fight__heat,
+.hero__board .streak {
+  display: none;
+}
+
+.hero__board .fight__ring,
+.hero__poster {
+  aspect-ratio: auto;
+  height: clamp(220px, calc(100svh - 324px), 760px);
+  min-height: 0;
+  border: 0;
+  border-radius: 4px;
+}
+
+.hero__board {
+  min-height: calc(clamp(220px, calc(100svh - 324px), 760px) + 68px);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.hero__poster {
+  width: 100%;
+  object-fit: cover;
+}
+
+.hero__votes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.hero__votes .htp-vote {
+  min-height: 64px;
+  padding: 0 24px;
+  gap: 16px;
+}
+
+.hero__votes .htp-vote--b {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+
+.hero__votes .htp-vote__song {
+  flex: 1;
+  font-size: 1.12rem;
+}
+
+.hero__hint {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--tb-ink-muted);
+  font-size: 0.95rem;
+}
+
+.hero__hint p {
+  margin: 0;
+}
+
+/* ---------- Host or join ---------- */
+.ring-form .battle-card {
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.ring-form .battle-input {
+  height: 48px;
+  padding: 0 14px;
+}
+
+.ring-form .battle-input::placeholder {
+  color: var(--tb-ink-faint);
+  opacity: 1;
+}
+
+.ring-form .battle-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  margin: 24px 0 0;
+}
+
+/* One switch with two sides, and a line under it saying what the picked one is. */
+.ring-form .battle-mode {
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--tb-line);
+  border-radius: 4px 0 0 4px;
+  color: var(--tb-ink-muted);
+  font-weight: 700;
+  text-align: center;
+}
+
+.ring-form .battle-mode + .battle-mode {
+  margin-left: -1px;
+  border-radius: 0 4px 4px 0;
+}
+
+.ring-form .battle-mode:hover {
+  color: var(--tb-ink);
+}
+
+.ring-form .battle-mode--on {
+  position: relative;
+  border-color: var(--tb-ink);
+  background: rgba(241, 238, 232, 0.1);
+  box-shadow: none;
+  color: var(--tb-ink);
+}
+
+/* Two lines are held either way, so switching does not move the button. */
+.battle-modes__note {
+  grid-column: 1 / -1;
+  min-height: 2.9em;
+  margin: 10px 0 0;
+  color: var(--tb-ink-muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.ring-form .battle-btn {
+  height: 52px;
+  margin-top: 16px;
+}
+
+.ring-form .battle-switch {
+  min-height: 44px;
+  margin-top: 4px;
+  text-underline-offset: 4px;
+}
+
+.ring-form .battle-h1 {
+  font-size: 2.1rem;
+  line-height: 1.08;
+}
+
+/* ---------- Play page ----------
+   The form on the left, the ring filling everything else. */
+.battle.door {
+  display: grid;
+  grid-template-columns: minmax(400px, 36%) minmax(0, 1fr);
+  min-height: 100svh;
+  padding: 0;
+}
+
+.door__side {
+  display: flex;
+  flex-direction: column;
+  padding: 16px clamp(24px, 4vw, 72px) 40px var(--gutter);
+}
+
+.door__side .ring-form {
+  width: 100%;
+  max-width: 440px;
+  margin: auto 0;
+  padding: 24px 0;
+}
+
+.door__logo {
+  align-self: flex-start;
+}
+
+.door__logo img {
+  display: block;
+  height: 44px;
+  width: auto;
+}
+
+.door .door__ring {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  min-height: 0;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+}
+
+/* ---------- Build your boxer ---------- */
+.builder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr);
+  gap: 40px clamp(32px, 4vw, 72px);
+  max-width: var(--wrap);
+  margin: 0 auto;
+  padding: 64px var(--gutter);
+  border-top: 1px solid var(--tb-hairline);
+}
+
+.builder h2,
+.live h2,
+.moves h2 {
+  margin: 0;
+  font-size: clamp(2rem, 3vw, 2.9rem);
+  line-height: 1;
+}
+
+.builder__sub {
+  margin: 16px 0 24px;
+  max-width: 46ch;
+  font-size: 1.05rem;
+  line-height: 1.5;
+  color: var(--tb-ink-muted);
+}
+
+.builder__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+}
+
+.builder__label {
+  flex: 0 0 96px;
+  color: var(--tb-ink-muted);
+}
+
+.builder__row button {
+  cursor: pointer;
+  font: inherit;
+  color: var(--tb-ink);
+}
+
+.builder__swatch {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--tb-line);
+  border-radius: 4px;
+  background: var(--swatch);
+}
+
+.builder__swatch:hover:not(:disabled) {
+  border-color: var(--tb-ink);
+}
+
+.builder__swatch:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+/* The picked one is framed with a gap, not marked by colour alone. */
+.builder__swatch[aria-checked='true']:not(:disabled) {
+  border: 4px solid var(--tb-canvas);
+  box-shadow: 0 0 0 2px var(--tb-ink);
+}
+
+.builder__note,
+.builder__build {
+  height: 44px;
+  border: 1px solid var(--tb-line);
+  border-radius: 4px;
+  background: none;
+}
+
+.builder__note {
+  width: 44px;
+  padding: 5px;
+}
+
+.builder__note svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.builder__build {
+  padding: 0 16px;
+  font-weight: 650;
+}
+
+.builder__note:hover,
+.builder__build:hover {
+  border-color: var(--tb-ink);
+}
+
+.builder__row .builder__note[aria-checked='true'],
+.builder__row .builder__build[aria-checked='true'] {
+  border-color: var(--tb-act);
+  background: var(--tb-act);
+  color: var(--tb-act-ink);
+}
+
+.builder__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  margin-top: 24px;
+}
+
+.builder__stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #07050c;
+}
+
+.builder__stage .when-near,
+.builder__stage .ring3d {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-radius: 0;
+}
+
+/* Lit like the page pictures: a lamp on the fighters, the hall falling away. */
+.door .door__ring::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(to top, rgba(10, 8, 16, 0.82), rgba(10, 8, 16, 0) 46%),
+    radial-gradient(ellipse 62% 70% at 50% 48%, rgba(10, 8, 16, 0) 45%, rgba(10, 8, 16, 0.78) 100%);
+}
+
+/* ---------- What a vote does ---------- */
+.moves,
+.live {
+  max-width: var(--wrap);
+  margin: 0 auto;
+  padding: 64px var(--gutter);
+  border-top: 1px solid var(--tb-hairline);
+}
+
+.moves__head,
+.live__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px clamp(32px, 4vw, 72px);
+  align-items: end;
+  margin-bottom: 40px;
+}
+
+.moves__head p,
+.live__head p {
+  margin: 0;
+  max-width: 58ch;
+  color: var(--tb-ink-muted);
+  font-size: 1.05rem;
+  line-height: 1.55;
+}
+
+/* Three pictures from the fight, then the one point that has nothing to show. */
+.moves__list {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 40px clamp(16px, 2vw, 32px);
+  margin: 0;
+  padding: 0;
+}
+
+.moves__list img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 20px;
+  border-radius: 4px;
+}
+
+.moves__list h3 {
+  margin: 0 0 8px;
+  font-size: clamp(1.25rem, 1.5vw, 1.45rem);
+  line-height: 1.15;
+}
+
+.moves__list p {
+  margin: 0;
+  max-width: 44ch;
+  color: var(--tb-ink-muted);
+  line-height: 1.55;
+}
+
+.moves__list li:last-child {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 32px;
+  padding-top: 24px;
+  border-top: 1px solid var(--tb-hairline);
+}
+
+.moves__list li:last-child h3 {
+  margin: 0;
+}
+
+.moves__list li:last-child p {
+  max-width: none;
+}
+
+/* ---------- Stream board ---------- */
+.when-near {
+  min-height: 420px;
+}
+
+/* ---------- Closing ---------- */
+.closing {
+  max-width: var(--wrap);
+  margin: 0 auto;
+  padding: 64px var(--gutter) 104px;
+  border-top: 1px solid var(--tb-hairline);
+}
+
+.home .stats {
+  max-width: none;
+  margin: 0 0 40px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 24px;
+}
+
+.home .stat {
+  padding: 0;
+  background: none;
+  border-radius: 0;
+  text-align: left;
+}
+
+.home .stat-num {
+  font-family: var(--ring-poster);
+  font-stretch: 70%;
+  font-size: clamp(2.5rem, 4.6vw, 4.5rem);
+  line-height: 1;
+}
+
+.home .stat-label {
+  font-size: 1rem;
+}
+
+.closing__cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 32px;
+}
+
+/* ---------- Content pages ---------- */
+.page-footer-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+/* Two columns all the way down: titles on the left, everything else on the
+   right, and the right one starts where the picture starts. */
+.page-head,
+.page-main {
+  --left: minmax(0, 5fr);
+  --right: minmax(0, 7fr);
+  --between: clamp(32px, 5vw, 88px);
+  max-width: var(--wrap);
+  margin: 0 auto;
+}
+
+.page-head {
+  display: grid;
+  grid-template-columns: var(--left) var(--right);
+  gap: 24px var(--between);
+  align-items: center;
+  padding: 40px var(--gutter) 0;
+}
+
+.page-head .page-title {
+  margin: 0 0 16px;
+  font-size: clamp(2.5rem, 4.6vw, 4.5rem);
+  line-height: 1;
+}
+
+.page-head .page-intro {
+  margin: 0;
+  max-width: 44ch;
+  font-size: 1.12rem;
+  text-wrap: pretty;
+}
+
+.page-head__art {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 1;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+.page-main:not(.page-main--wide) {
+  padding: 72px var(--gutter) 104px;
+}
+
+.page-main--wide {
+  padding: 40px var(--gutter) 80px;
+}
+
+.page-main .page-section {
+  display: grid;
+  grid-template-columns: var(--left) var(--right);
+  column-gap: var(--between);
+  margin: 0 0 72px;
+}
+
+.page-main .page-section > * {
+  grid-column: 2;
+  min-width: 0;
+  max-width: 68ch;
+}
+
+.page-main .page-section > h2 {
+  grid-column: 1;
+  grid-row: 1 / span 40;
+  position: sticky;
+  top: 88px;
+  align-self: start;
+  margin: 0;
+  font-size: clamp(1.45rem, 1.9vw, 1.85rem);
+  line-height: 1.05;
+}
+
+.page-main .page-section > .page-steps {
+  margin-top: 8px;
+}
+
+.page-main .page-section > .stats,
+.page-main .page-section > .page-winners,
+.page-main .page-section > .page-empty,
+.page-main .page-section.page-faq > details {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+
+.page-main .stats {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 24px;
+}
+
+.page-main .stat,
+.home .stat {
+  padding: 0;
+  background: none;
+  border-radius: 0;
+  text-align: left;
+}
+
+.page-main .page-empty {
+  padding: 32px 0;
+  border: 0;
+  border-top: 1px solid var(--tb-hairline);
+  border-radius: 0;
+  text-align: left;
+}
+
+/* The closing line of links sits under the text, not under the titles. */
+.page-main:not(.page-main--wide) > * > p:only-child {
+  margin: 0 0 0 calc((100% - var(--between)) * 5 / 12 + var(--between));
+}
+
+.App .page-footer,
+.page .page-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 32px;
+  padding: 24px var(--edge);
+  text-align: left;
+}
+
+.App .page-footer p,
+.page .page-footer p {
+  margin: 0;
+}
+
+.App .page-footer-links,
+.page .page-footer-links {
+  justify-content: flex-start;
+  margin: 0;
+}
+
+@media (max-width: 1000px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 76px;
+  }
+
+  /* Headline, then the fight, then the form: the fight is what explains it. */
+  .hero__pitch {
+    display: contents;
+  }
+
+  .hero__lede {
+    margin: -12px 0 0;
+  }
+
+  .hero__fight {
+    order: 1;
+  }
+
+  .hero .ring-form {
+    order: 2;
+    width: 100%;
+    max-width: 480px;
+  }
+
+  .hero__board .fight__ring,
+  .hero__poster {
+    height: clamp(200px, 58vw, 420px);
+  }
+
+  .hero__board {
+    min-height: calc(clamp(200px, 58vw, 420px) + 88px);
+  }
+
+  .moves__head,
+  .live__head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .battle.door {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    min-height: 0;
+  }
+
+  .door__side {
+    display: contents;
+  }
+
+  .door__logo {
+    position: absolute;
+    z-index: 3;
+    top: 12px;
+    left: var(--gutter);
+  }
+
+  .door .door__ring {
+    position: relative;
+    order: -1;
+    height: clamp(240px, 38svh, 420px);
+  }
+
+  .door__side .ring-form {
+    max-width: calc(480px + 2 * var(--gutter));
+    margin: 0 auto;
+    padding: 24px var(--gutter) 40px;
+  }
+
+  .page-main .page-section {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .page-main .page-section > *,
+  .page-main .page-section > h2 {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .page-main .page-section > h2 {
+    position: static;
+    margin-bottom: 16px;
+  }
+
+  .page-main:not(.page-main--wide) > * > p:only-child {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .hero__votes .htp-vote {
+    min-height: 60px;
+    padding: 0 14px;
+    gap: 10px;
+  }
+
+  .hero__votes .htp-vote__song {
+    font-size: 1rem;
+  }
+
+  .builder {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 40px;
+  }
+
+  /* Stays under the nav while the colours scroll past it. */
+  .builder__stage {
+    order: -1;
+    position: sticky;
+    top: 68px;
+    z-index: 2;
+    height: 260px;
+  }
+
+  .builder__row {
+    position: relative;
+    flex-wrap: nowrap;
+    gap: 6px;
+    margin-bottom: 8px;
+    padding-top: 26px;
+  }
+
+  .builder__label {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+
+  .builder__swatch {
+    flex: 1 1 0;
+    max-width: 44px;
+    width: auto;
+    min-width: 0;
+  }
+
+  .moves__list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+
+  .home .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .page-head {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 24px;
+  }
+
+  .page-head__art {
+    order: -1;
+    aspect-ratio: 16 / 9;
+  }
+
+  .page-main:not(.page-main--wide) {
+    padding: 40px var(--gutter) 64px;
+  }
+
+  .page-main .page-section {
+    margin-bottom: 48px;
+  }
+
+  .page-main .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+}

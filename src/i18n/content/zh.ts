@@ -53,6 +53,21 @@ const zh: Copy = {
     streamersLink: '如何在直播中使用',
   },
 
+  builder: {
+    title: "打造你的拳手",
+    sub: "选择颜色、装备和体型。你的拳手会保存下来，伴着你的歌登场。",
+    colour: "颜色",
+    head: "头部",
+    flag: "符尾",
+    trunks: "短裤",
+    gloves: "拳套",
+    boots: "拳靴",
+    build: "体型",
+    builds: ["轻量级", "中量级", "重量级"],
+    random: "随机搭配",
+    preview: "你的拳手",
+  },
+
   tutorial: {
     kicker: "玩法",
     title: "30 秒学会",

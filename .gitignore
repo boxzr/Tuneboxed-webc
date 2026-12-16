@@ -29,3 +29,6 @@ yarn-error.log*
 
 # Unused Meshy models, kept locally but never deployed
 /.unused-assets
+
+# Blender render output, rebuilt by the scripts in art/blender
+/art/blender/out

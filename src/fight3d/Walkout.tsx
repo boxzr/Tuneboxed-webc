@@ -347,7 +347,7 @@ export default function Walkout({
       camPos.current.copy(want);
       camLook.current.copy(look);
     } else {
-      const step = Math.min(0.05, Math.max(0.001, dt || 0.016));
+      const step = Math.min(0.4, Math.max(0.001, dt || 0.016));
       camPos.current.lerp(want, 1 - Math.pow(0.08, step));
       camLook.current.lerp(look, 1 - Math.pow(0.02, step));
     }
@@ -375,7 +375,7 @@ export default function Walkout({
       <Spot from={[-4, 8, STAGE_Z - 1]} color={accent} target={target} sweep={1} />
       <Spot from={[4, 8, STAGE_Z - 1]} color={accent} target={target} sweep={2.6} />
 
-      <mesh position={[0, RAMP_Y / 2, rampMid]} receiveShadow castShadow>
+      <mesh position={[0, RAMP_Y / 2, rampMid]}>
         <boxGeometry args={[AISLE_HALF * 2, RAMP_Y, rampLen]} />
         <meshStandardMaterial color="#1a1524" roughness={0.42} metalness={0.18} />
       </mesh>
@@ -391,7 +391,7 @@ export default function Walkout({
       {Array.from({ length: 4 }, (_, i) => {
         const h = RAMP_Y - (i + 1) * 0.07;
         return (
-          <mesh key={`step${i}`} position={[0, h / 2, APRON_Z - 0.54 + i * 0.13]} receiveShadow>
+          <mesh key={`step${i}`} position={[0, h / 2, APRON_Z - 0.54 + i * 0.13]}>
             <boxGeometry args={[AISLE_HALF * 2, h, 0.13]} />
             <meshStandardMaterial color="#221a2e" roughness={0.5} metalness={0.12} />
           </mesh>
@@ -420,17 +420,17 @@ export default function Walkout({
           {Array.from({ length: 8 }, (_, i) => {
             const z = STAGE_Z + 1.4 + (i / 7) * (rampLen - 2);
             return (
-              <mesh key={i} position={[s * (AISLE_HALF + 0.28), 0.55, z]} castShadow>
+              <mesh key={i} position={[s * (AISLE_HALF + 0.28), 0.55, z]}>
                 <boxGeometry args={[0.07, 1.1, 0.07]} />
                 <meshStandardMaterial color="#2a2436" metalness={0.45} roughness={0.4} />
               </mesh>
             );
           })}
-          <mesh position={[s * (AISLE_HALF + 0.28), 1.12, rampMid]} castShadow>
+          <mesh position={[s * (AISLE_HALF + 0.28), 1.12, rampMid]}>
             <boxGeometry args={[0.05, 0.05, rampLen - 1.6]} />
-            <meshStandardMaterial color="#d4af37" metalness={0.7} roughness={0.3} />
+            <meshStandardMaterial color="#5a5560" metalness={0.7} roughness={0.3} />
           </mesh>
-          <mesh position={[s * (AISLE_HALF + 0.42), 0.7, rampMid]} rotation={[0, 0, s * 0.08]} castShadow>
+          <mesh position={[s * (AISLE_HALF + 0.42), 0.7, rampMid]} rotation={[0, 0, s * 0.08]}>
             <boxGeometry args={[0.04, 0.9, rampLen - 1.8]} />
             <meshStandardMaterial color="#14101c" roughness={0.55} transparent opacity={0.55} />
           </mesh>
@@ -442,7 +442,7 @@ export default function Walkout({
       ))}
 
       <group position={[0, 0, STAGE_Z - 1.2]}>
-        <mesh position={[0, RAMP_Y / 2, 0]} receiveShadow castShadow>
+        <mesh position={[0, RAMP_Y / 2, 0]}>
           <boxGeometry args={[7.4, RAMP_Y, 3]} />
           <meshStandardMaterial color="#17121f" roughness={0.6} />
         </mesh>
@@ -469,12 +469,12 @@ export default function Walkout({
       <Sparks at={[-3.4, RAMP_Y, STAGE_Z - 0.2]} color={accent} active={pyro === 'stage'} />
       <Sparks at={[AISLE_HALF + 0.3, 0.9, (STAGE_Z + APRON_Z) / 2]} color="#ffffff" active={pyro === 'aisle'} />
       <Sparks at={[-AISLE_HALF - 0.3, 0.9, (STAGE_Z + APRON_Z) / 2]} color="#ffffff" active={pyro === 'aisle'} />
-      <Sparks at={[RING_HALF, 1.85, -RING_HALF]} color="#ffd36b" active={pyro === 'ring'} />
-      <Sparks at={[-RING_HALF, 1.85, -RING_HALF]} color="#ffd36b" active={pyro === 'ring'} />
+      <Sparks at={[RING_HALF, 1.85, -RING_HALF]} color="#b3aeb6" active={pyro === 'ring'} />
+      <Sparks at={[-RING_HALF, 1.85, -RING_HALF]} color="#b3aeb6" active={pyro === 'ring'} />
 
-      <MascotCrowd seats={aisle} hype={0.8} dim={0.7} />
+      <MascotCrowd seats={aisle} hype={0.8} dim={0.45} />
       <Risers inner={RING_HALF + 1.7} rows={10} sides={['left', 'right', 'front']} accent={accent} glow={0.6} />
-      <MascotCrowd seats={stands} hype={0.5} dim={0.55} />
+      <MascotCrowd seats={stands} hype={0.5} dim={0.3} />
 
       <group ref={body} position={[0, RAMP_Y, STAGE_Z + 0.2]}>
         <BoxerRig

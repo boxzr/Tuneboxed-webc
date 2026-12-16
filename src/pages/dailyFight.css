@@ -31,9 +31,7 @@
   margin: 0 0 6px;
   font-size: max(13px, calc(1 * var(--dfw)));
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #f7b500;
+  color: var(--tb-ink-muted);
 }
 
 .df-title {
@@ -61,29 +59,26 @@
   min-width: 160px;
   height: 52px;
   padding: 0 28px;
-  border: 0;
-  border-bottom: 4px solid #c2410c;
-  border-radius: 14px;
-  background: #f97316;
-  color: #fff;
   font: inherit;
   font-size: 1.05rem;
   font-weight: 800;
   cursor: pointer;
+  background: var(--tb-act);
+  color: var(--tb-act-ink);
+  border: 0;
+  border-radius: var(--tb-r-btn);
 }
 
-.df-btn:hover {
-  filter: brightness(1.06);
+.df-btn:hover {  background: var(--tb-act-hover);
+  color: var(--tb-act-ink);
 }
 
-.df-btn:active {
-  transform: translateY(2px);
-  border-bottom-width: 2px;
+.df-btn:active {  transform: translateY(1px);
 }
 
-.df-btn--ghost {
-  background: rgba(255, 255, 255, 0.1);
-  border-bottom-color: rgba(255, 255, 255, 0.18);
+.df-btn--ghost {  background: none;
+  color: var(--tb-ink);
+  border: 1px solid var(--tb-line);
 }
 
 .df-head {
@@ -111,8 +106,6 @@
 .df-round__name {
   margin: 0 0 10px;
   font-size: max(12px, calc(0.9 * var(--dfw)));
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: rgba(255, 255, 255, 0.6);
 }
 
@@ -156,7 +149,7 @@
   min-width: 22px;
   font-weight: 800;
   font-size: 13px;
-  color: #f7b500;
+  color: var(--tb-ink-muted);
 }
 
 .df-slot__text {
@@ -251,9 +244,7 @@
   align-items: center;
   gap: 8px;
   font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #f7b500;
+  color: var(--tb-ink-muted);
   font-size: max(15px, calc(1.2 * var(--dfw)));
 }
 
@@ -266,8 +257,8 @@
   width: min(32vh, 320px);
   aspect-ratio: 1;
   object-fit: cover;
-  border-radius: 16px;
-  border: 4px solid #f7b500;
+  border-radius: var(--tb-r-card);
+  border: 1px solid var(--tb-border);
   margin: 12px 0;
 }
 
@@ -281,7 +272,6 @@
   font-style: italic;
   line-height: 0.95;
   letter-spacing: 0;
-  text-transform: uppercase;
 }
 
 .df-champ__artist {
@@ -297,4 +287,45 @@
   transform: translateX(-50%);
   max-width: 100%;
   height: auto !important;
+}
+
+/* The whole card on one screen, caption included, whatever the window. */
+.df-room--fight .fight__ring {
+  aspect-ratio: auto;
+  height: min(56vw, calc(100dvh - 250px));
+}
+
+@media (max-width: 600px) {
+  .df-controls {
+    width: max-content;
+    max-width: calc(100vw - 16px);
+    gap: 4px;
+  }
+
+  .df-controls__count {
+    display: none;
+  }
+
+  .df-controls button {
+    padding: 10px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+}
+
+.df-champ .df-champ__title {
+  max-width: 100%;
+  font-family: var(--tb-font-headline);
+  font-stretch: 100%;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+
+.df-champ .df-row {
+  justify-content: center;
+  margin-top: 14px;
 }

@@ -96,17 +96,17 @@
   width: 100%;
   margin-top: 12px;
   padding: 11px 16px;
-  border: 0;
-  border-radius: 12px;
-  background: #9146ff;
-  color: #fff;
   font-size: 0.95rem;
   font-weight: 700;
   cursor: pointer;
+  background: none;
+  color: var(--tb-ink);
+  border: 1px solid var(--tb-line);
+  border-radius: var(--tb-r-btn);
 }
 
 .battle-twitch-btn:hover {
-  background: #7d2ff5;
+  background: rgba(241, 238, 232, 0.08);
 }
 
 .battle-twitch-hint {
@@ -122,9 +122,9 @@
   gap: 10px;
   margin-top: 12px;
   padding: 9px 12px;
-  border-radius: 12px;
-  background: rgba(145, 70, 255, 0.1);
-  border: 1px solid rgba(145, 70, 255, 0.28);
+  background: none;
+  border: 1px solid var(--tb-border);
+  border-radius: 4px;
 }
 
 .battle-twitch-avatar {
@@ -137,10 +137,10 @@
 .battle-twitch-name {
   font-size: 0.9rem;
   font-weight: 700;
-  color: #9146ff;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--tb-ink);
 }
 
 .battle-twitch-signout {
@@ -157,9 +157,8 @@
 .battle-card {
   background: var(--card);
   border: 1px solid var(--hairline);
-  border-radius: 20px;
   padding: 24px;
-  box-shadow: 0 12px 32px rgba(22, 24, 29, 0.08);
+  border-radius: 6px;
 }
 
 .battle-card + .battle-card {
@@ -183,11 +182,9 @@
 .battle-label {
   display: block;
   margin-bottom: 6px;
-  font-size: 0.8rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--ink-soft);
+  font-size: 0.92rem;
+  color: var(--tb-ink);
 }
 
 .battle-input {
@@ -198,14 +195,14 @@
   font-family: inherit;
   color: var(--ink);
   background: transparent;
-  border: 2px solid var(--hairline);
-  border-radius: 14px;
   transition: border-color var(--dur-control) var(--ease-standard);
+  border: 1px solid var(--tb-line);
+  border-radius: 4px;
 }
 
-.battle-input:focus {
-  outline: none;
-  border-color: var(--aura-orange);
+.battle-input:focus {  outline: 2px solid var(--tb-ink);
+  outline-offset: 1px;
+  border-color: var(--tb-ink);
 }
 
 .battle-input--code {
@@ -234,21 +231,21 @@
   font-family: inherit;
   color: var(--ink);
   background: transparent;
-  border: 2px solid var(--hairline);
-  border-radius: 14px;
   cursor: pointer;
   transition:
     border-color var(--dur-control) var(--ease-standard),
     background-color var(--dur-control) var(--ease-standard);
+  border: 1px solid var(--tb-line);
+  border-radius: 4px;
 }
 
 .battle-mode:hover {
-  border-color: rgba(255, 122, 0, 0.45);
+  border-color: var(--tb-ink);
 }
 
-.battle-mode--on {
-  border-color: var(--aura-orange);
-  background: rgba(255, 122, 0, 0.06);
+.battle-mode--on {  border-color: var(--tb-ink);
+  background: rgba(241, 238, 232, 0.08);
+  box-shadow: inset 0 0 0 1px var(--tb-ink);
 }
 
 .battle-mode strong {
@@ -261,7 +258,7 @@
   margin-top: 4px;
   font-size: 0.82rem;
   line-height: 1.4;
-  opacity: 0.86;
+  color: var(--tb-ink-muted);
 }
 
 .battle-btn {
@@ -272,26 +269,23 @@
   font-size: 1.05rem;
   font-weight: 800;
   font-family: inherit;
-  color: #fff;
-  background: var(--aura-orange);
-  border: none;
-  border-bottom: 4px solid var(--aura-orange-deep);
-  border-radius: 16px;
   cursor: pointer;
   /* The press is faster than the hover on purpose: a button should feel like it
      goes down under the finger with no lag, while colour can afford to settle. */
   transition:
     transform 0.08s var(--ease-standard),
     filter var(--dur-control) var(--ease-standard);
+  background: var(--tb-act);
+  color: var(--tb-act-ink);
+  border: 0;
+  border-radius: var(--tb-r-btn);
 }
 
-.battle-btn:hover:not(:disabled) {
-  filter: brightness(1.05);
+.battle-btn:hover:not(:disabled) {  background: var(--tb-act-hover);
+  color: var(--tb-act-ink);
 }
 
-.battle-btn:active:not(:disabled) {
-  transform: translateY(2px);
-  border-bottom-width: 2px;
+.battle-btn:active:not(:disabled) {  transform: translateY(1px);
 }
 
 .battle-btn:disabled {
@@ -299,11 +293,10 @@
   cursor: not-allowed;
 }
 
-.battle-btn--secondary {
-  color: var(--aura-blue);
-  background: transparent;
-  border: 2px solid var(--aura-blue);
-  border-bottom-width: 4px;
+.battle-btn--secondary {  background: none;
+  color: var(--tb-ink);
+  border: 1px solid var(--tb-line);
+  border-radius: var(--tb-r-btn);
 }
 
 .battle-error {
@@ -333,7 +326,7 @@
 }
 
 .battle-switch:hover:not(:disabled) {
-  color: var(--aura-orange);
+  color: var(--tb-ink);
 }
 
 .battle-switch:disabled {
@@ -354,8 +347,8 @@
   font-size: 2.6rem;
   font-weight: 900;
   letter-spacing: 0.22em;
-  color: var(--aura-orange-deep);
   margin: 4px 0 12px;
+  color: var(--tb-ink);
 }
 
 .battle-roster {
@@ -397,11 +390,9 @@
   padding: 3px 10px;
   font-size: 0.72rem;
   font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: #fff;
-  background: var(--aura-blue);
-  border-radius: 999px;
+  color: var(--tb-ink);
+  background: rgba(241, 238, 232, 0.14);
+  border-radius: 4px;
 }
 
 .battle-meta {
@@ -414,11 +405,11 @@
 
 .battle-notice {
   padding: 16px;
-  border-radius: 14px;
-  background: rgba(253, 156, 7, 0.12);
-  border: 1px solid rgba(253, 156, 7, 0.35);
   font-size: 0.9rem;
   line-height: 1.5;
+  background: rgba(241, 238, 232, 0.06);
+  border: 1px solid var(--tb-border);
+  border-radius: 4px;
 }
 
 /* Rounds */
@@ -443,9 +434,9 @@
   font-size: 0.95rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  color: var(--aura-orange-deep);
-  background: rgba(253, 156, 7, 0.14);
-  border-radius: 999px;
+  color: var(--tb-ink);
+  background: rgba(241, 238, 232, 0.1);
+  border-radius: 4px;
 }
 
 /* ---------- Source tabs ---------- */
@@ -512,8 +503,8 @@
 }
 
 .battle-kind--on {
-  border-color: var(--aura-orange);
-  background: rgba(255, 122, 0, 0.08);
+  border-color: var(--tb-ink);
+  background: rgba(241, 238, 232, 0.08);
   opacity: 1;
 }
 
@@ -558,7 +549,7 @@
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   text-align: center;
-  color: var(--aura-orange-deep);
+  color: var(--tb-ink);
 }
 
 .battle-results {
@@ -589,7 +580,7 @@
 }
 
 .battle-result:hover:not(:disabled) {
-  border-color: var(--aura-orange);
+  border-color: var(--tb-ink);
 }
 
 .battle-result:disabled {
@@ -598,8 +589,8 @@
 }
 
 .battle-result--chosen {
-  border-color: var(--aura-orange);
-  background: rgba(253, 156, 7, 0.12);
+  border-color: var(--tb-ink);
+  background: rgba(241, 238, 232, 0.12);
   opacity: 1;
 }
 
@@ -652,8 +643,6 @@
   padding-left: 10px;
   font-size: 0.78rem;
   font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--aura-orange-deep);
   flex-shrink: 0;
+  color: var(--tb-ink);
 }

@@ -16,10 +16,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 18px 32px;
-  background: rgba(10, 16, 32, 0.72);
-  -webkit-backdrop-filter: saturate(160%) blur(14px);
-  backdrop-filter: saturate(160%) blur(14px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--tb-canvas);
+  border-bottom: 1px solid var(--tb-hairline);
 }
 
 .page-nav-logo {
@@ -81,7 +79,7 @@
 
 .page-nav-sitelinks a:hover {
   background: rgba(255, 255, 255, 0.06);
-  color: var(--tb-orange);
+  color: #ffffff;
   opacity: 1;
 }
 
@@ -94,19 +92,21 @@
 .page-nav-cta {
   display: inline-block;
   padding: 9px 18px;
-  border-radius: 10px;
-  background: #ff7a00;
-  color: #fff;
   font-weight: 700;
   font-size: 0.92rem;
   text-decoration: none;
   white-space: nowrap;
   flex: none;
   transition: background-color var(--dur-hover) var(--ease-standard);
+  background: var(--tb-act);
+  color: var(--tb-act-ink);
+  border: 0;
+  border-radius: var(--tb-r-btn);
 }
 
 .page-nav-cta:hover {
-  background: #e56e00;
+  background: var(--tb-act-hover);
+  color: var(--tb-act-ink);
 }
 
 /* ---------- Body ---------- */
@@ -163,14 +163,14 @@
 .page-main a:not(.app-store-btn) {
   color: var(--tb-ink);
   font-weight: 700;
-  text-decoration-color: #ff7a00;
+  text-decoration-color: currentColor;
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
   transition: color var(--dur-hover) var(--ease-standard);
 }
 
 .page-main a:not(.app-store-btn):hover {
-  color: #ffa04d;
+  color: #ffffff;
 }
 
 /* ---------- Numbered steps ---------- */
@@ -194,13 +194,15 @@
   flex: none;
   width: 30px;
   height: 30px;
-  border-radius: 50%;
   display: grid;
-  place-items: center;
-  font-size: 0.9rem;
   font-weight: 800;
-  background: #ff7a00;
-  color: #fff;
+  background: none;
+  color: var(--tb-ink);
+  border-radius: 0;
+  place-items: start;
+  font-size: 1.5rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
 }
 
 .page-step-body h3 {
@@ -232,11 +234,11 @@
 
 .page-ideas li {
   padding: 10px 14px;
-  border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.04);
   font-weight: 600;
   font-size: 0.95rem;
+  border-radius: 4px;
 }
 
 /* ---------- FAQ ---------- */
@@ -265,7 +267,7 @@
 }
 
 .page-faq summary:hover {
-  color: #ffa04d;
+  color: #ffffff;
 }
 
 .page-faq summary::-webkit-details-marker {
@@ -280,7 +282,7 @@
   transform: translateY(-50%);
   font-size: 1.3rem;
   font-weight: 400;
-  color: #ff7a00;
+  color: var(--tb-ink);
 }
 
 .page-faq details[open] summary::after {
@@ -333,15 +335,14 @@
   gap: 16px;
   padding: 14px;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 14px;
   transition:
     border-color var(--dur-control) var(--ease-standard),
     background-color var(--dur-control) var(--ease-standard);
+  border-radius: 4px;
 }
 
-.page-winner:hover {
-  border-color: rgba(255, 122, 0, 0.45);
-  background: rgba(255, 122, 0, 0.06);
+.page-winner:hover {  border-color: var(--tb-line);
+  background: rgba(241, 238, 232, 0.05);
 }
 
 .page-winner-art {
@@ -418,8 +419,6 @@
 .stat-label {
   margin-top: 4px;
   font-size: 0.78rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--tb-ink-muted);
 }
 
@@ -449,7 +448,7 @@
 }
 
 .page-footer-links a:hover {
-  color: #ffa04d;
+  color: #ffffff;
 }
 
 .page-footer p {
@@ -461,7 +460,9 @@
 @media (max-width: 600px) {
   .page-nav {
     padding: 14px 18px;
-  }
+  background: var(--tb-canvas);
+  border-bottom: 1px solid var(--tb-hairline);
+}
 
   .page-main {
     padding: 36px 18px 64px;

@@ -226,11 +226,12 @@ export function posesFor(
 
 /** Hold through the cartoon beat, not just the contact frame. */
 export const PUNCH_HOLD_MS: Record<PunchKind, number> = {
-  jab: 560,
-  cross: 600,
-  hook: 700,
-  body: 680,
+  jab: 600,
+  cross: 680,
+  hook: 800,
+  body: 760,
   combo: 1300,
-  uppercut: 760,
-  flurry: 1200,
+  // A launcher: up, down, flat on the canvas and back on their feet.
+  uppercut: 1850,
+  flurry: 1500,
 };

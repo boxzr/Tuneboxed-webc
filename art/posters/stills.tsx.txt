@@ -1,0 +1,66 @@
+import { createRoot } from 'react-dom/client';
+import { _roots } from '@react-three/fiber';
+import * as THREE from 'three';
+import FightCanvas from './fight3d/FightCanvas';
+import { cornerLoadout, defaultLoadout } from './fight3d/loadout';
+const L: any = { a: cornerLoadout('a', 'Ashley'), b: cornerLoadout('b', 'Marcus'), d: defaultLoadout('Devon'), p: defaultLoadout('Priya') };
+const sl = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const F = (who: string, pose: string, beat = 1, x = {}) => ({ name: '', loadout: L[who], pose, beat, ...x });
+export async function shoot(o: any) {
+  document.body.innerHTML = '<div id="st" style="position:fixed;inset:0"></div>';
+  const st = document.createElement('style'); st.textContent = '.ring3d{position:absolute!important;inset:0;width:100%!important;height:100%!important}'; document.head.append(st);
+  const root = createRoot(document.getElementById('st')!);
+  const mk = (k: 'from' | 'to') => {
+    const v = o[k];
+    return o.parade ? { mode: 'parade', shot: { position: [0, 1, 5], lookAt: [0, 1, 0], fov: 30 }, parade: v.map((q: any) => F(q[0], q[1], k === 'to' ? 2 : 1, q[2])) }
+      : { mode: 'bout', a: F('a', v[0], k === 'to' ? 2 : 1, v[2]), b: F('b', v[1], k === 'to' ? 2 : 1, v[2]) };
+  };
+  root.render(<FightCanvas {...(mk('from') as any)} />);
+  let state: any;
+  for (let i = 0; i < 60 && !state; i++) { await sl(100); const c = document.querySelector('canvas'); state = c && _roots.get(c as any)?.store.getState(); }
+  await sl(1500);
+  const get = () => _roots.get(document.querySelector('canvas') as any)!.store.getState() as any;
+  if (o.to) { root.render(<FightCanvas {...(mk('to') as any)} />); await sl(40); }
+  state = get();
+  let t = state.clock.elapsedTime;
+  state.setFrameloop('never'); state.clock.elapsedTime = t;
+  const end = t + (o.age ?? 0.5);
+  while (t < end) { t += 1 / 120; state.advance(t, true); }
+  const { gl, scene, camera } = state;
+  const W = 3200, H = 1800;
+  gl.setPixelRatio(1); gl.setSize(W, H, false);
+  camera.clearViewOffset?.(); camera.position.set(...(o.cam as [number, number, number])); camera.lookAt(...(o.look as [number, number, number]));
+  camera.fov = o.fov; camera.aspect = W / H; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  const key = (m: any) => { try { return m.customProgramCacheKey?.() ?? ''; } catch { return ''; } };
+  const cast: any[] = [], rest: any[] = [], lines: any[] = [], soft: any[] = [];
+  const isCast = (g: any) => { let y = false; g.traverse((m: any) => { if (m.isMesh && String(key(m.material)).startsWith('tb-ink')) y = true; }); return y; };
+  const flat = (p: any) => p.children.forEach((c: any) => (isCast(c) ? cast.push(c) : rest.push(c)));
+  flat(scene);
+  cast.forEach((c, i) => (c.userData.ix = i));
+  if (o.close) { cast[0].position.x += o.close; cast[1].position.x -= o.close; }
+  (o.x as number[] | undefined)?.forEach((x, i) => { if (cast[i] && x != null) cast[i].position.x = x; });
+  (o.z as number[] | undefined)?.forEach((z, i) => { if (cast[i]) cast[i].position.z = z; });
+  const show = (o.cast as number[]) ?? cast.map((_, i) => i);
+  cast.forEach((c) => c.traverse((m: any) => { if (m.isMesh && m.material.side === THREE.BackSide && m.material.isShaderMaterial) lines.push(m); if (m.isMesh && m.material.transparent) soft.push(m); }));
+  soft.forEach((m) => (m.visible = false));
+  // Thin, even ink; no stray glints hanging off the side of an eye.
+  if (lines[0]) { const m = lines[0].material; m.vertexShader = m.vertexShader.replace('(0.0065 + 0.0011 * -mv.z)', (o.ink ?? 0.0016).toFixed(4) + ' * -mv.z'); m.needsUpdate = true; }
+  cast.forEach((c) => c.traverse((m: any) => {
+    const q = m.geometry?.parameters;
+    if (m.isMesh && m.geometry.type === 'SphereGeometry' && (q.radius === 0.005 || q.radius === 0.011)) { m.scale.setScalar(q.radius === 0.011 ? 0.8 : 0.001); if (q.radius === 0.011) m.position.z = 0.036; }
+  }));
+  const grab = () => { gl.render(scene, camera); return (gl.domElement as HTMLCanvasElement).toDataURL('image/png'); };
+  const out: any = { n: cast.length };
+  cast.forEach((c) => (c.visible = false));
+  out.bg = grab();
+  rest.forEach((c) => (c.visible = false));
+  cast.forEach((c, i) => (c.visible = show.includes(i)));
+  scene.fog = null; scene.background = new THREE.Color(0);
+  out.k = grab();
+  scene.background = new THREE.Color(1, 1, 1);
+  out.w = grab();
+  lines.forEach((m) => (m.visible = false));
+  scene.background = new THREE.Color(0.5, 0.5, 1); scene.overrideMaterial = new THREE.MeshNormalMaterial();
+  out.n3 = grab();
+  return out;
+}

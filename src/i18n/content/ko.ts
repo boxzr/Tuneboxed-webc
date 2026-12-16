@@ -53,6 +53,21 @@ const ko: Copy = {
     streamersLink: '방송에 띄우는 방법',
   },
 
+  builder: {
+    title: "나만의 복서 만들기",
+    sub: "색상, 장비, 체급을 골라 보세요. 복서는 저장되고 내 노래와 함께 입장해요.",
+    colour: "색상",
+    head: "머리",
+    flag: "깃발",
+    trunks: "트렁크",
+    gloves: "글러브",
+    boots: "부츠",
+    build: "체급",
+    builds: ["라이트", "미들", "헤비"],
+    random: "랜덤",
+    preview: "내 복서",
+  },
+
   tutorial: {
     kicker: "플레이 방법",
     title: "30초면 충분해요",

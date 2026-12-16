@@ -53,6 +53,21 @@ const it: Copy = {
     streamersLink: 'Come configurarlo per lo stream',
   },
 
+  builder: {
+    title: "Crea il tuo pugile",
+    sub: "Scegli colore, divisa e corporatura. Il tuo pugile viene salvato ed entra sul ring con la tua canzone.",
+    colour: "Colore",
+    head: "Testa",
+    flag: "Bandierina",
+    trunks: "Pantaloncini",
+    gloves: "Guantoni",
+    boots: "Stivali",
+    build: "Fisico",
+    builds: ["Leggero", "Medio", "Pesante"],
+    random: "Sorprendimi",
+    preview: "Il tuo pugile",
+  },
+
   tutorial: {
     kicker: "Come si gioca",
     title: "Si impara in 30 secondi",

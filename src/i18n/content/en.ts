@@ -59,6 +59,21 @@ export const en = {
     streamersLink: 'Setting it up on stream',
   },
 
+  builder: {
+    title: "Build your boxer",
+    sub: "Pick the paint, the kit and the build. Your boxer is saved and walks out with your song.",
+    colour: "Colour",
+    head: "Head",
+    flag: "Flag",
+    trunks: "Trunks",
+    gloves: "Gloves",
+    boots: "Boots",
+    build: "Build",
+    builds: ["Light", "Middle", "Heavy"],
+    random: "Surprise me",
+    preview: "Your boxer",
+  },
+
   tutorial: {
     kicker: "How to play",
     title: "Learn it in 30 seconds",

@@ -53,6 +53,21 @@ const de: Copy = {
     streamersLink: 'So richtest du es im Stream ein',
   },
 
+  builder: {
+    title: "Bau deinen Boxer",
+    sub: "Wähle Farbe, Outfit und Statur. Dein Boxer wird gespeichert und läuft mit deinem Song ein.",
+    colour: "Farbe",
+    head: "Kopf",
+    flag: "Fähnchen",
+    trunks: "Hose",
+    gloves: "Handschuhe",
+    boots: "Stiefel",
+    build: "Statur",
+    builds: ["Leicht", "Mittel", "Schwer"],
+    random: "Überrasch mich",
+    preview: "Dein Boxer",
+  },
+
   tutorial: {
     kicker: "So wird gespielt",
     title: "In 30 Sekunden gelernt",

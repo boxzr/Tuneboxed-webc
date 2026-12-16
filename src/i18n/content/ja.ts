@@ -53,6 +53,21 @@ const ja: Copy = {
     streamersLink: '配信での設定方法',
   },
 
+  builder: {
+    title: "自分だけのボクサーを作ろう",
+    sub: "色、ウェア、体格を選べます。ボクサーは保存され、あなたの曲で入場します。",
+    colour: "カラー",
+    head: "頭",
+    flag: "旗",
+    trunks: "トランクス",
+    gloves: "グローブ",
+    boots: "ブーツ",
+    build: "体格",
+    builds: ["ライト", "ミドル", "ヘビー"],
+    random: "おまかせ",
+    preview: "あなたのボクサー",
+  },
+
   tutorial: {
     kicker: "遊び方",
     title: "30秒でわかる",

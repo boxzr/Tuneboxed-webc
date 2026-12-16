@@ -1,11 +1,28 @@
 import { Children, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import logo from '../assets/tuneboxed-battle-logo.png';
 import Reveal, { MOTION } from '../components/Reveal';
 import LanguagePicker from '../i18n/LanguagePicker';
 import { useCopy } from '../i18n/LanguageContext';
 import './pages.css';
+import '../styles/ring.css';
+import rulesArt from '../assets/ring/page_rules.webp';
+import faqArt from '../assets/ring/page_faq.webp';
+import streamersArt from '../assets/ring/page_streamers.webp';
+import winnersArt from '../assets/ring/page_winners.webp';
+import aboutArt from '../assets/ring/page_about.webp';
+import songArt from '../assets/ring/page_song.webp';
+
+/** A frame of the fight itself beside each page's title. */
+const PAGE_ART: Record<string, string> = {
+  '/rules': rulesArt,
+  '/faq': faqArt,
+  '/streamers': streamersArt,
+  '/winners': winnersArt,
+  '/about': aboutArt,
+  '/song-battle': songArt,
+};
 
 export const APP_STORE_URL = 'https://apps.apple.com/us/app/tuneboxed/id6747647968';
 
@@ -54,6 +71,7 @@ export default function PageLayout({
 }) {
   const reduced = useReducedMotion();
   const nav = useCopy().nav;
+  const art = PAGE_ART[useLocation().pathname.replace(/\/$/, '')];
 
   useEffect(() => {
     document.title = title;
@@ -62,7 +80,7 @@ export default function PageLayout({
   }, [title, description]);
 
   return (
-    <div className="page">
+    <div className={`page${wide ? ' page--wide' : ''}`}>
       <nav className="page-nav">
         <Link to="/" className="page-nav-logo">
           <img src={logo} alt="TuneBoxed" />
@@ -82,10 +100,11 @@ export default function PageLayout({
         </div>
       </nav>
 
-      <main className={`page-main${wide ? ' page-main--wide' : ''}`}>
-        {/* Heading and intro are above the fold, so they arrive on mount. */}
+      {/* Heading and intro are above the fold, so they arrive on mount. */}
         {heading && (
+        <header className="page-head">
         <motion.div
+          className="page-head__text"
           initial={reduced ? undefined : 'hidden'}
           animate={reduced ? undefined : 'shown'}
           variants={{ hidden: {}, shown: { transition: { staggerChildren: MOTION.stagger } } }}
@@ -99,8 +118,11 @@ export default function PageLayout({
             </motion.p>
           )}
         </motion.div>
+        {art && <img className="page-head__art" src={art} alt="" width={1600} height={900} />}
+        </header>
         )}
 
+      <main className={`page-main${wide ? ' page-main--wide' : ''}`}>
         {/* Each page hands over its sections as separate children, so revealing
             them one at a time here means no page has to wire up its own motion.
             Wrapping rather than cloning keeps this working whatever a child is,

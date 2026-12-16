@@ -73,8 +73,6 @@ html.tv-active #root {
   display: block;
   font-size: clamp(0.7rem, calc(1 * var(--tvw)), 1.1rem);
   font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
   color: var(--tb-ink-muted);
 }
 
@@ -143,7 +141,7 @@ html.tv-active #root {
 
 .tv-champion__trophy {
   display: inline-flex;
-  color: var(--tb-orange);
+  color: var(--tb-ink);
   animation: tv-drop 0.5s var(--ease-swift);
 }
 
@@ -152,17 +150,14 @@ html.tv-active #root {
 .tv-champion__name {
   margin: 1vh 0 0;
   padding: 0 0.08em 0.06em;
-  font-family: var(--tb-font-display);
-  font-stretch: var(--tb-fight-stretch);
-  font-size: clamp(3rem, calc(10.5 * var(--tvw)), 10.5rem);
-  font-weight: 900;
-  font-style: italic;
-  line-height: 0.92;
-  letter-spacing: 0;
-  text-transform: uppercase;
+  font-family: var(--tb-font-headline);
+  font-stretch: 100%;
+  font-size: clamp(2.6rem, calc(8.4 * var(--tvw)), 8.6rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
   overflow-wrap: break-word;
-  color: var(--tb-orange);
-  text-shadow: 0.03em 0.03em 0 rgba(0, 0, 0, 0.55);
+  color: var(--tb-ink);
 }
 
 .tv-champion__sub {
@@ -201,9 +196,9 @@ html.tv-active #root {
 .tv-lobby .ring3d--parade {
   width: min(100%, calc(88 * var(--tvw)));
   aspect-ratio: 16 / 9;
-  max-height: 42vh;
+  max-height: 46vh;
   height: auto;
-  border-radius: 18px;
+  border-radius: var(--tb-r-card);
   overflow: hidden;
 }
 
@@ -219,7 +214,7 @@ html.tv-active #root {
   letter-spacing: 0.14em;
   text-indent: 0.14em;
   line-height: 1;
-  color: var(--tb-orange);
+  color: var(--tb-ink);
 }
 
 /* The two lines that sit straight on the scene, with no card under them.
@@ -336,6 +331,20 @@ html.tv-active #root {
    "You Blast This Home Alone" had about a third of the screen to fit in and
    lost the end of itself. It gets the full width now and the fixed width
    furniture sits above it. */
+.tv-live > .tv-hero {
+  width: 100%;
+}
+
+.tv-live > .tv-matchup,
+.tv-live > .tv-now,
+.tv-live > .tv-ballot {
+  align-self: center;
+}
+
+.tv-live > .tv-status {
+  margin-top: 1.4vh;
+}
+
 .tv-head {
   width: 100%;
   margin-bottom: 2vh;
@@ -384,7 +393,7 @@ html.tv-active #root {
   font-family: var(--tb-font-mono);
   letter-spacing: 0.12em;
   line-height: 1.1;
-  color: var(--tb-orange);
+  color: var(--tb-ink);
 }
 
 .tv-genre {
@@ -558,7 +567,7 @@ html.tv-active #root {
 }
 
 .tv-corner__crown {
-  color: var(--tb-orange);
+  color: var(--tb-ink);
   animation: tv-drop 0.4s var(--ease-swift);
 }
 
@@ -568,7 +577,7 @@ html.tv-active #root {
 }
 
 .tv-corner--won .tv-corner__name {
-  color: var(--tb-orange);
+  color: var(--tb-ink);
 }
 
 .tv-vs {
@@ -577,9 +586,9 @@ html.tv-active #root {
   width: clamp(56px, calc(6 * var(--tvw)), 110px);
   height: clamp(56px, calc(6 * var(--tvw)), 110px);
   border-radius: 50%;
-  background: var(--tb-orange);
-  box-shadow: 0 6px 18px rgba(253, 156, 7, 0.4);
-  color: #fff;
+  background: var(--tb-ink);
+  box-shadow: 0 6px 18px rgba(241, 238, 232, 0.4);
+  color: var(--tb-act-ink);
   font-size: clamp(1rem, calc(1.9 * var(--tvw)), 2.1rem);
   font-weight: 800;
 }
@@ -615,7 +624,7 @@ html.tv-active #root {
 }
 
 .tv-pill--wide {
-  color: var(--tb-blue-deep);
+  color: var(--tb-ink);
 }
 
 .tv-tracks {
@@ -656,7 +665,7 @@ html.tv-active #root {
 .tv-option__bar {
   position: absolute;
   inset: 0 auto 0 0;
-  background: rgba(253, 156, 7, 0.16);
+  background: rgba(241, 238, 232, 0.16);
   transition: width 0.4s var(--ease-out);
 }
 
@@ -706,7 +715,7 @@ html.tv-active #root {
   font-size: clamp(1.6rem, calc(3 * var(--tvw)), 3.2rem);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  color: var(--tb-orange);
+  color: var(--tb-ink);
 }
 
 .tv-option--crown {
@@ -734,11 +743,11 @@ html.tv-active #root {
   gap: 0.4em;
   margin-left: auto;
   padding: 0.5em 1em;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #f5cf5b, var(--tb-gold));
-  color: #1a1206;
   font-size: clamp(0.9rem, calc(1.4 * var(--tvw)), 1.5rem);
   font-weight: 800;
+  background: var(--tb-act);
+  color: var(--tb-act-ink);
+  border-radius: 4px;
 }
 
 .tv-foot {
@@ -757,14 +766,12 @@ html.tv-active #root {
 .tv-reveal__name {
   margin: 0.6vh 0 0;
   padding: 0 0.08em;
-  font-family: var(--tb-font-display);
-  font-stretch: var(--tb-fight-stretch);
-  font-size: clamp(2.4rem, calc(7.4 * var(--tvw)), 7.4rem);
-  font-weight: 900;
-  font-style: italic;
-  line-height: 0.92;
-  letter-spacing: 0;
-  text-transform: uppercase;
+  font-family: var(--tb-font-headline);
+  font-stretch: 100%;
+  font-size: clamp(2.2rem, calc(6 * var(--tvw)), 6.2rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
   overflow-wrap: break-word;
 }
 
@@ -872,14 +879,14 @@ html.tv-active #root {
 .tv-controls__go {
   padding: 0.7em 1.6em;
   border: none;
-  border-radius: 999px;
-  background: linear-gradient(135deg, var(--tb-orange-deep), var(--tb-orange));
-  color: #fff;
   font: inherit;
   font-size: clamp(0.95rem, calc(1.3 * var(--tvw)), 1.35rem);
   font-weight: 700;
   cursor: pointer;
   transition: filter 0.2s var(--ease-out);
+  background: var(--tb-act);
+  color: var(--tb-act-ink);
+  border-radius: 4px;
 }
 
 .tv-controls__go:hover:not(:disabled) {
@@ -914,7 +921,7 @@ html.tv-active #root {
 
 .tv-controls__slider {
   width: 100%;
-  accent-color: var(--tb-orange);
+  accent-color: var(--tb-ink);
 }
 
 /* The provider player for a YouTube or SoundCloud pick. It has to be visible

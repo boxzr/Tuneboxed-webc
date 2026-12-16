@@ -63,8 +63,8 @@ export const DANCE_NAMES: Record<Dance, string> = {
 export const BEAT = 0.6;
 
 /** Hip joints and the standing ankle, in the rig's root space. */
-export const HIP = { x: 0.12, y: 0.4, z: 0.05 };
-export const ANKLE = { x: 0.15, y: HIP.y - THIGH - SHIN };
+export const HIP = { x: 0.085, y: 0.6, z: 0.03 };
+export const ANKLE = { x: 0.12, y: HIP.y - THIGH - SHIN };
 
 export type Vec3 = [number, number, number];
 

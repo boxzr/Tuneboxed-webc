@@ -27,6 +27,7 @@ import EmbedPlayer from '../battle/EmbedPlayer';
 import StartPointSlider from '../battle/StartPointSlider';
 import { embedSourceOf, embedStart } from '../battle/embeds';
 import { uniqueLeader } from '../battle/voteLeader';
+import { countCrowns, crownLeader } from '../battle/crowns';
 import { BoxerSprite, Gloves, Monogram, PromptLabel } from '../battle/ui/primitives';
 import BoxingMatch from '../battle/ui/BoxingMatch';
 import PixelFX from '../components/PixelFX';
@@ -34,7 +35,7 @@ import { bracketFighters, loadoutFromPlayer, pairFighters, spectators } from '..
 import DemoChat, { type ChatLine } from '../battle/ui/DemoChat';
 import { useChatFeed } from '../battle/useChatFeed';
 import { useChatVotes } from '../battle/useChatVotes';
-import FightCanvas from '../fight3d/FightCanvas';
+import FightCanvas, { type Shot } from '../fight3d/FightCanvas';
 import LockerRoom from '../fight3d/LockerRoom';
 import { CheckIcon, CrownIcon, TrophyIcon } from '../battle/ui/icons';
 import type { BattleMatch, BattlePlayer, BattleRoundPhase, BattleSubmission } from '../types/battle';
@@ -156,6 +157,21 @@ export default function BattleTV() {
   ) : null;
 
   const isHost = Boolean(room && stored && room.host_player_id === stored.playerId);
+
+  // A party has no final match to read a champion off, so it is counted up
+  // from the rounds once the battle is over.
+  const partyOver = !demo && room?.status === 'complete' && room.format !== 'bracket';
+  const [partyCrowns, setPartyCrowns] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (!roomId || !partyOver) return;
+    let live = true;
+    void Promise.all([battle.getRounds(roomId), battle.getRoomSubmissions(roomId)])
+      .then(([rounds, subs]) => live && setPartyCrowns(countCrowns(rounds, subs)))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [roomId, partyOver]);
   const usedGenres = useUsedGenres(roomId, round?.id ?? null);
 
   // A streamer watches this tab, not the room tab, so the host's board counts
@@ -254,8 +270,9 @@ export default function BattleTV() {
   const currentMatch = matches.find((m) => m.id === room.current_match_id) ?? null;
   const connected = players.filter((p) => p.is_connected);
 
-  const championId =
-    matches.find((m) => m.next_match_id === null && m.winner_player_id)?.winner_player_id ?? null;
+  const championId = partyOver
+    ? crownLeader(partyCrowns, players)
+    : matches.find((m) => m.next_match_id === null && m.winner_player_id)?.winner_player_id ?? null;
 
   // Chat decides in a room tied to a Twitch channel. The host's board reads
   // chat itself, so it shows its own live count; anyone else's board shows
@@ -423,14 +440,14 @@ export default function BattleTV() {
     return (
       <Board genre={round?.genre ?? null} controls={controls} chat={chatPanel}>
         <div className="tv-champion tv-hero tb-fx-anchor">
-          <PixelFX effect="confetti" loop scale={5} className="tb-fx tv-champion__confetti" />
           <span className="tv-champion__trophy tb-fx-anchor">
-            <PixelFX effect="halo" loop scale={4} className="tb-fx" />
             <TrophyIcon size={96} />
           </span>
           <PromptLabel>Champion</PromptLabel>
           <h1 className="tv-champion__name">{nameOf(championId)}</h1>
-          <p className="tv-champion__sub">Winner of the whole bracket</p>
+          <p className="tv-champion__sub">
+            {isBracket ? 'Winner of the whole bracket' : `Most crowns after ${PARTY_ROUNDS} rounds`}
+          </p>
         </div>
       </Board>
     );
@@ -621,7 +638,12 @@ export default function BattleTV() {
             )}
 
             {round.phase === 'picking' && (
-              <Picking players={entrants} match={currentMatch} submissions={submissions} />
+              <Picking
+                players={entrants}
+                match={currentMatch}
+                submissions={submissions}
+                judgeId={round.judge_player_id}
+              />
             )}
 
             {round.phase === 'playing' && (
@@ -728,6 +750,9 @@ const DEMO = {
   ],
   votes: [],
 } as unknown as ReturnType<typeof useBattleRoom> & ReturnType<typeof useBattleRound>;
+
+/** Close enough to read a boxer's face, wide enough for all eight. */
+const LOBBY_SHOT: Shot = { position: [0, 1.25, 5.9], lookAt: [0, 1.0, 0.4], fov: 25 };
 
 /** Twitch's own rule for a login, so a bad ?chat= never reaches the socket. */
 const TWITCH_LOGIN = /^[a-z0-9_]{3,25}$/i;
@@ -1042,6 +1067,7 @@ function Lobby({
     <div className="tv-lobby">
       <FightCanvas
         mode="parade"
+        shot={LOBBY_SHOT}
         parade={players
           .filter((p) => !p.owner_player_id)
           .map((p) => ({
@@ -1148,10 +1174,13 @@ function Picking({
   players,
   match,
   submissions,
+  judgeId,
 }: {
   players: BattlePlayer[];
   match: BattleMatch | null;
   submissions: BattleSubmission[];
+  /** Sits the round out, so there is no pick to wait for. */
+  judgeId: string | null;
 }) {
   const inMatch = match
     ? players.filter((p) => p.id === match.player_a_id || p.id === match.player_b_id)
@@ -1163,7 +1192,8 @@ function Picking({
       {inMatch.map((p) => (
         <span key={p.id} className={`tv-pill${locked.has(p.id) ? ' tv-pill--on' : ''}`}>
           {locked.has(p.id) && <CheckIcon size={22} />}
-          {p.display_name} {locked.has(p.id) ? 'locked in' : 'is picking'}
+          {p.display_name}{' '}
+          {p.id === judgeId ? 'is judging' : locked.has(p.id) ? 'locked in' : 'is picking'}
         </span>
       ))}
     </div>

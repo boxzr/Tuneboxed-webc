@@ -7,8 +7,8 @@
  */
 
 /** Hip to knee, and knee to ankle, in rig units. */
-export const THIGH = 0.17;
-export const SHIN = 0.16;
+export const THIGH = 0.27;
+export const SHIN = 0.26;
 
 export interface LegAngles {
   /** Outward lean of the whole leg, radians about z. */

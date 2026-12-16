@@ -8,8 +8,9 @@
    has these regardless of which other sheets it pulls in. */
 
 :root {
-  /* Brand. Orange leads, blue is the supporting voice for playback and
-     spectator states. The deep variants are gradient endpoints only. */
+  /* Brand. Blue is song 1 and orange is song 2, and that is the only job
+     either colour has: a button, a heading or a border that is neither song
+     stays off-white on dark. */
   --tb-orange: #fd9c07;
   --tb-orange-deep: #fe5202;
   --tb-peach: #ffbd52;
@@ -24,34 +25,39 @@
   --tb-judge: #8c59f2;
   --tb-red: #e0504a;
 
-  /* Ink. Light on a dark arena so the HUD reads like a PS2 fight card. */
-  --tb-ink: #f4efe6;
-  --tb-ink-muted: #cfc5b6;
-  --tb-ink-faint: #a0958a;
-  --tb-gold: #d4af37;
+  /* Buttons. One solid per screen; everything else is an outline or a link. */
+  --tb-act: #f1eee8;
+  --tb-act-hover: #ffffff;
+  --tb-act-ink: #141317;
+  --tb-line: rgba(241, 238, 232, 0.34);
+  --tb-r-btn: 4px;
 
-  /* Surfaces. A dark arena canvas with lifted cards, gold hairlines. */
-  --tb-canvas: #0c0a12;
-  --tb-canvas-tv: #08060c;
-  --tb-surface: #16121c;
-  --tb-surface-sunken: #100e16;
-  --tb-border: rgba(212, 175, 55, 0.2);
-  --tb-hairline: rgba(255, 236, 200, 0.08);
+  /* Ink. Off-white on a dark hall. */
+  --tb-ink: #f1eee8;
+  --tb-ink-muted: #b3aeb6;
+  --tb-ink-faint: #948e99;
+  --tb-gold: #f1eee8;
 
-  /* Radii. The card radius is deliberately large; it is the single strongest
-     signal that this is the same design language as the app. */
-  --tb-r-card: 28px;
-  --tb-r-cta: 22px;
-  --tb-r-control: 18px;
-  --tb-r-row: 16px;
-  --tb-r-chip: 12px;
+  /* Surfaces. A dark hall, one step lighter where something sits on it. */
+  --tb-canvas: #141317;
+  --tb-canvas-tv: #0f0e12;
+  --tb-surface: #1d1b21;
+  --tb-surface-sunken: #100f13;
+  --tb-border: rgba(241, 238, 232, 0.16);
+  --tb-hairline: rgba(241, 238, 232, 0.1);
 
-  /* Elevation. Shadows are soft and low-contrast, and the coloured ones are
-     tinted with their own button so the glow belongs to the control. */
-  --tb-shadow-card: 0 16px 40px rgba(0, 0, 0, 0.45);
-  --tb-shadow-orange: 0 4px 8px rgba(253, 156, 7, 0.35);
-  --tb-shadow-blue: 0 4px 8px rgba(0, 159, 253, 0.3);
-  --tb-shadow-lift: 0 8px 14px rgba(0, 0, 0, 0.14);
+  /* Radii. Two sizes: 4px on anything you press, 6px on anything that holds. */
+  --tb-r-card: 6px;
+  --tb-r-cta: 4px;
+  --tb-r-control: 4px;
+  --tb-r-row: 4px;
+  --tb-r-chip: 4px;
+
+  /* Elevation. None: surfaces are told apart by tone and a hairline. */
+  --tb-shadow-card: none;
+  --tb-shadow-orange: none;
+  --tb-shadow-blue: none;
+  --tb-shadow-lift: none;
 
   /* Type. Archivo carries the product: body, buttons, chat and everything
      inside the ring. It is bundled, so a Mac, a Windows stream PC and a phone
@@ -124,8 +130,6 @@
   display: block;
   font-size: 0.7rem;
   font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
   color: var(--tb-ink-muted);
 }
 

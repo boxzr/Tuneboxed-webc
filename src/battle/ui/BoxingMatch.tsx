@@ -8,7 +8,6 @@ import {
   Suspense,
 } from "react";
 import { CrownIcon } from "./icons";
-import PixelFX from "../../components/PixelFX";
 import { type FightScore, fightScore } from "../fight";
 import type { BattleRoundPhase } from "../../types/battle";
 import { COMBO_EVERY, HEAT_MAX } from "../../fight3d/punchDirector";
@@ -55,6 +54,7 @@ function useFightBell(
   phase: BattleRoundPhase,
   decided: boolean,
   walking: boolean,
+  skip: boolean,
 ): BellCall {
   const [bell, setBell] = useState<BellCall>(null);
   const boutKey = decided
@@ -66,7 +66,7 @@ function useFightBell(
         : "idle";
 
   useEffect(() => {
-    if (boutKey === "fight") {
+    if (boutKey === "fight" && !skip) {
       setBell("round");
       const t1 = window.setTimeout(() => setBell("lets"), BELL_ROUND_MS);
       const t2 = window.setTimeout(() => setBell(null), BELL_TOTAL_MS);
@@ -76,7 +76,7 @@ function useFightBell(
       };
     }
     setBell(null);
-  }, [boutKey]);
+  }, [boutKey, skip]);
 
   return bell;
 }
@@ -97,6 +97,7 @@ export default function BoxingMatch({
   fightKey = "",
   scoreUnit = "votes",
   voteBoost = true,
+  inProgress = false,
 }: {
   a: Fighter;
   b: Fighter;
@@ -123,6 +124,8 @@ export default function BoxingMatch({
    * one vote reads as one punch and three in a row as the combo.
    */
   voteBoost?: boolean;
+  /** Cuts straight to the punches, with no title card or bell first. */
+  inProgress?: boolean;
 }) {
   const judged = judgeName !== null;
   const score = fightScore(a.votes, b.votes);
@@ -144,7 +147,7 @@ export default function BoxingMatch({
   const firstWalker = useRef<"a" | "b" | null>(null);
   if (!walkoutSide) firstWalker.current = null;
   else if (!firstWalker.current) firstWalker.current = walkoutSide;
-  const bell = useFightBell(phase, decided, walkoutSide !== null);
+  const bell = useFightBell(phase, decided, walkoutSide !== null, inProgress);
   const intro = bell === "round" || bell === "lets";
   const {
     poseA: rawA,
@@ -222,18 +225,6 @@ export default function BoxingMatch({
           }
           call={call}
           fans={fans}
-          board={{
-            roundLabel,
-            aName: a.name,
-            bName: b.name,
-            aSong: a.songTitle,
-            bSong: b.songTitle,
-            votesA: a.votes,
-            votesB: b.votes,
-            healthA: score.healthA,
-            healthB: score.healthB,
-            unit: scoreUnit,
-          }}
           a={{
             name: a.name,
             loadout: loadA,
@@ -256,30 +247,6 @@ export default function BoxingMatch({
           }}
         />
         </Suspense>
-        {combo && !walkoutSide && !decided && (
-          <PixelFX
-            effect={combo.boost > 1 ? "crit" : "hitSpark"}
-            trigger={combo.key}
-            scale={3}
-            className={`fight__fx fight__fx--${combo.side === "a" ? "b" : "a"}`}
-          />
-        )}
-        {decided && loser && (
-          <>
-            <PixelFX
-              key={`ko-${fightKey}`}
-              effect={floored ? "crit" : "pow"}
-              scale={3}
-              className={`fight__fx fight__fx--${loser}`}
-            />
-            <PixelFX
-              key={`confetti-${fightKey}`}
-              effect="confetti"
-              scale={3}
-              className="fight__fx fight__fx--top"
-            />
-          </>
-        )}
         {walkoutSide && (
           <Entrance
             key={walkoutSide}
@@ -748,7 +715,7 @@ function FightCall({
             punch
           </>
         ) : (
-          <>Vote for the song that should win</>
+          <>{scoreUnit === "likes" ? "Every like in the app lands a punch" : "Vote for the song that should win"}</>
         )}
         {total > 0 && (
           <span className="fight__tally">

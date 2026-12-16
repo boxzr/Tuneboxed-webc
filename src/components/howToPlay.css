@@ -43,12 +43,9 @@
 .htp__kicker {
   display: inline-block;
   margin-bottom: 10px;
-  color: var(--tb-orange);
-  font-family: var(--tb-font-mono);
-  font-size: 0.72rem;
   font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  color: var(--tb-ink-muted);
+  font-size: 0.95rem;
 }
 
 .htp__title {
@@ -84,11 +81,10 @@
   background: rgba(255, 255, 255, 0.12);
 }
 
-.htp__steps::after {
-  background: var(--tb-orange);
-  transform-origin: left center;
+.htp__steps::after {  transform-origin: left center;
   transform: scaleX(var(--done));
   transition: transform 320ms var(--ease-out, ease-out);
+  background: var(--tb-ink);
 }
 
 .htp__pip {
@@ -125,16 +121,13 @@
   color: var(--tb-ink);
 }
 
-.htp__pip.is-done {
-  border-color: var(--tb-orange);
-  color: var(--tb-orange);
+.htp__pip.is-done {  border-color: var(--tb-ink);
+  color: var(--tb-ink);
 }
 
-.htp__pip.is-active {
-  border-color: var(--tb-orange);
-  background: var(--tb-orange);
-  color: #1a1206;
-  transform: scale(1.14);
+.htp__pip.is-active {  border-color: var(--tb-ink);
+  background: var(--tb-act);
+  color: var(--tb-act-ink);
 }
 
 .htp__pip:focus-visible,
@@ -144,7 +137,7 @@
 .htp-song:focus-visible,
 .htp-vote:focus-visible,
 .htp-seg button:focus-visible {
-  outline: 2px solid var(--tb-orange);
+  outline: 2px solid var(--tb-ink);
   outline-offset: 3px;
 }
 
@@ -187,11 +180,7 @@
 
 /* ---------- Stage ---------- */
 
-.htp__stage .fight {
-  box-shadow:
-    0 30px 70px rgba(0, 0, 0, 0.5),
-    0 0 0 1px rgba(255, 255, 255, 0.06);
-}
+.htp__stage .fight {}
 
 /* The lobby and the locker wear the fight card's frame, with the strip a
    scoreboard would fill carrying the room code or the song picks. Sized to
@@ -214,31 +203,28 @@
 
 .htp-code__label {
   color: var(--tb-ink-faint);
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+  font-size: 0.92rem;
+  font-weight: 600;
 }
 
-.htp-code__value {
-  color: var(--tb-orange);
-  font-family: var(--tb-font-mono);
+.htp-code__value {  font-family: var(--tb-font-mono);
   font-size: clamp(1.6rem, 7cqw, 3.2rem);
   font-weight: 800;
   letter-spacing: 0.12em;
   line-height: 1;
+  color: var(--tb-ink);
 }
 
 .htp-code__link {
   flex: none;
   padding: 8px clamp(9px, 2.2cqw, 14px);
   border: 1px solid var(--tb-hairline);
-  border-radius: 999px;
   background: rgba(255, 255, 255, 0.06);
   color: var(--tb-ink-muted);
   font-size: clamp(0.69rem, 2.9cqw, 0.95rem);
   font-weight: 600;
   white-space: nowrap;
+  border-radius: 4px;
 }
 
 .htp-songs {
@@ -270,9 +256,8 @@
   border-color: rgba(255, 255, 255, 0.3);
 }
 
-.htp-song.is-picked {
-  border-color: var(--tb-blue);
-  background: rgba(0, 159, 253, 0.14);
+.htp-song.is-picked {  border-color: var(--tb-ink);
+  background: rgba(241, 238, 232, 0.1);
 }
 
 .htp-song img {
@@ -389,7 +374,6 @@
   min-height: 40px;
   padding: 0 10px;
   border: 0;
-  border-radius: 12px;
   background: none;
   color: var(--tb-ink-muted);
   font: inherit;
@@ -398,6 +382,7 @@
   transition:
     background-color 200ms ease,
     color 200ms ease;
+  border-radius: 3px;
 }
 
 .htp-seg button:hover {
@@ -429,12 +414,8 @@
   min-width: 0;
   min-height: 58px;
   padding: 0 12px;
-  border: 1.5px solid color-mix(in srgb, var(--side) 55%, transparent);
   border-radius: var(--tb-r-row);
-  background: color-mix(in srgb, var(--side) 12%, transparent);
-  color: var(--tb-ink);
   font: inherit;
-  font-weight: 700;
   text-align: left;
   cursor: pointer;
   touch-action: manipulation;
@@ -442,6 +423,10 @@
     transform 110ms ease,
     background-color 160ms ease,
     opacity 160ms ease;
+  border: 0;
+  background: var(--side);
+  color: var(--tb-act-ink);
+  font-weight: 800;
 }
 
 .htp-vote--b {
@@ -449,11 +434,11 @@
 }
 
 .htp-vote:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--side) 22%, transparent);
+  background: color-mix(in srgb, var(--side) 84%, white);
 }
 
 .htp-vote:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: translateY(2px);
 }
 
 .htp-vote:disabled {
@@ -465,12 +450,12 @@
   flex: none;
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: var(--side);
-  color: #0d0a12;
   font-weight: 900;
+  background: none;
+  color: inherit;
+  width: auto;
+  height: auto;
+  font-size: 1.6rem;
 }
 
 .htp-vote__song {
@@ -540,19 +525,18 @@
   padding: 0 18px;
   border: 0;
   border-radius: var(--tb-r-row);
-  background: #ff7a00;
-  color: #fff;
   font: inherit;
   font-weight: 800;
   text-decoration: none;
   cursor: pointer;
   transition: background-color var(--dur-hover, 160ms) var(--ease-standard, ease);
+  background: var(--tb-act);
+  color: var(--tb-act-ink);
 }
 
 .htp__next:hover,
-.page-main .htp a.htp__next:hover {
-  background: #e56e00;
-  color: #fff;
+.page-main .htp a.htp__next:hover {  background: var(--tb-act-hover);
+  color: var(--tb-act-ink);
 }
 
 .htp__arrow {
@@ -581,7 +565,9 @@
 
   .htp__kicker {
     margin-bottom: 6px;
-  }
+  color: var(--tb-ink-muted);
+  font-size: 0.95rem;
+}
 
   .htp__title {
     font-size: 1.5rem;
@@ -612,8 +598,8 @@
     position: sticky;
     bottom: 0;
     z-index: 5;
-    margin: 0 -18px;
-    padding: 10px 18px calc(10px + env(safe-area-inset-bottom, 0px));
+    margin: 0 calc(-1 * var(--gutter));
+    padding: 10px var(--gutter) calc(10px + env(safe-area-inset-bottom, 0px));
     border-top: 1px solid var(--tb-hairline);
     background: rgba(12, 10, 18, 0.88);
     -webkit-backdrop-filter: saturate(160%) blur(14px);

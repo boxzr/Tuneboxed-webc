@@ -82,11 +82,11 @@ function RopeSpan({
 function Post({ x, z, pad }: { x: number; z: number; pad: string }) {
   return (
     <group position={[x, 0, z]}>
-      <mesh position={[0, 0.92, 0]} castShadow>
+      <mesh position={[0, 0.92, 0]}>
         <cylinderGeometry args={[0.075, 0.085, 1.84, 8]} />
-        <meshStandardMaterial color="#d4af37" metalness={0.72} roughness={0.28} />
+        <meshStandardMaterial color="#5a5560" metalness={0.72} roughness={0.28} />
       </mesh>
-      <mesh position={[0, 1.78, 0]} castShadow>
+      <mesh position={[0, 1.78, 0]}>
         <cylinderGeometry args={[0.11, 0.1, 0.16, 8]} />
         <meshStandardMaterial color={pad} roughness={0.45} />
       </mesh>
@@ -100,31 +100,36 @@ function Post({ x, z, pad }: { x: number; z: number; pad: string }) {
   );
 }
 
-export function ProceduralRing() {
+export function ProceduralRing({ openFront = false }: { openFront?: boolean }) {
   const floor = useMemo(() => canvasTex(), []);
   const span = RING_HALF * 2;
   const sides: [[number, number], [number, number]][] = [
     [POSTS[0], POSTS[1]],
     [POSTS[1], POSTS[2]],
-    [POSTS[2], POSTS[3]],
     [POSTS[3], POSTS[0]],
   ];
+  // The camera stands outside these, and ropes across both boxers hide the fight.
+  if (!openFront) sides.push([POSTS[2], POSTS[3]]);
 
   return (
     <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.06, 0]} receiveShadow>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.06, 0]}>
         <planeGeometry args={[span + 1.35, span + 1.35]} />
         <meshStandardMaterial color="#3a2416" roughness={0.9} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
         <planeGeometry args={[span - 0.12, span - 0.12]} />
         <meshStandardMaterial map={floor} roughness={0.82} metalness={0.04} />
       </mesh>
 
       <Post x={-RING_HALF} z={-RING_HALF} pad="#1d4ed8" />
       <Post x={RING_HALF} z={-RING_HALF} pad="#ea580c" />
-      <Post x={RING_HALF} z={RING_HALF} pad="#ea580c" />
-      <Post x={-RING_HALF} z={RING_HALF} pad="#1d4ed8" />
+      {!openFront && (
+        <>
+          <Post x={RING_HALF} z={RING_HALF} pad="#ea580c" />
+          <Post x={-RING_HALF} z={RING_HALF} pad="#1d4ed8" />
+        </>
+      )}
 
       {sides.flatMap((edge, i) =>
         ROPE_Y.map((y, ri) => (
@@ -145,15 +150,14 @@ export function ProceduralRing() {
         const horizontal = Math.abs(edge[0][1] - edge[1][1]) < 0.01;
         return (
           <group key={`skirt${i}`}>
-            <mesh position={[midX, -0.28, midZ]} rotation={horizontal ? [0, 0, 0] : [0, Math.PI / 2, 0]} castShadow>
+            <mesh position={[midX, -0.28, midZ]} rotation={horizontal ? [0, 0, 0] : [0, Math.PI / 2, 0]}>
               <boxGeometry args={[span + 0.2, 0.56, 0.18]} />
               <meshStandardMaterial color={i % 2 ? '#1a2744' : '#4a2410'} roughness={0.55} />
             </mesh>
             <mesh position={[midX, -0.02, midZ]} rotation={horizontal ? [0, 0, 0] : [0, Math.PI / 2, 0]}>
               <boxGeometry args={[span + 0.22, 0.04, 0.2]} />
-              <meshStandardMaterial color="#d4af37" metalness={0.7} roughness={0.3} />
+              <meshStandardMaterial color="#5a5560" metalness={0.7} roughness={0.3} />
             </mesh>
-            <pointLight position={[midX, 0.12, midZ]} intensity={2.4} distance={3.2} color="#ffd36b" />
           </group>
         );
       })}
@@ -169,10 +173,13 @@ const ARENA_FOG: [number, number] = [6, 17];
  */
 export default function RingScene({
   proceduralRing = true,
+  openFront = false,
   studio = false,
   fog = ARENA_FOG,
 }: {
   proceduralRing?: boolean;
+  /** Leave the near ropes off, for a camera that looks in through them. */
+  openFront?: boolean;
   /** Create-a-fighter: a lit studio floor, no ropes cutting the silhouette. */
   studio?: boolean;
   /** Fog near and far, in metres from the camera. The walkout looks down a long aisle and wants it further out. */
@@ -187,13 +194,13 @@ export default function RingScene({
         <spotLight position={[0, 5.4, 2.4]} angle={0.42} penumbra={0.55} intensity={70} distance={12} color="#fff4e0" />
         <spotLight position={[-2.4, 3.2, 1.6]} angle={0.5} penumbra={0.7} intensity={22} distance={8} color="#4ea8ff" />
         <spotLight position={[2.4, 3.2, 1.6]} angle={0.5} penumbra={0.7} intensity={22} distance={8} color="#ff9a3c" />
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]}>
           <circleGeometry args={[3.4, 48]} />
           <meshStandardMaterial color="#16121c" roughness={0.72} metalness={0.08} />
         </mesh>
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]}>
           <ringGeometry args={[1.05, 1.12, 48]} />
-          <meshStandardMaterial color="#d4af37" emissive="#d4af37" emissiveIntensity={0.35} toneMapped={false} />
+          <meshStandardMaterial color="#4a4652" emissive="#4a4652" emissiveIntensity={0.35} toneMapped={false} />
         </mesh>
         <mesh position={[0, 1.6, -2.4]}>
           <planeGeometry args={[8, 4]} />
@@ -224,22 +231,15 @@ export default function RingScene({
       <directionalLight
         position={[3, 8, 4.5]}
         intensity={0.7}
-        castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.02}
       />
-      <spotLight position={[-3.2, 5.2, -4.6]} angle={0.42} penumbra={0.7} intensity={30} distance={12} color="#7fb6ff" />
-      <spotLight position={[3.2, 5.2, -4.6]} angle={0.42} penumbra={0.7} intensity={30} distance={12} color="#ffb070" />
       <pointLight position={[0, 2.4, 3.2]} intensity={3.2} color="#f4efe6" distance={6} />
 
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.08, 0]} receiveShadow>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.08, 0]}>
         <circleGeometry args={[14, 48]} />
         <meshStandardMaterial color="#09070d" roughness={1} />
       </mesh>
 
-      {proceduralRing && <ProceduralRing />}
+      {proceduralRing && <ProceduralRing openFront={openFront} />}
     </group>
   );
 }
@@ -247,13 +247,13 @@ export default function RingScene({
 export function PunchingBag() {
   return (
     <group position={[0, 1.15, -1.35]}>
-      <mesh castShadow>
+      <mesh>
         <capsuleGeometry args={[0.28, 0.85, 6, 12]} />
         <meshStandardMaterial color="#7a1f1f" roughness={0.5} />
       </mesh>
       <mesh position={[0, 0.95, 0]}>
         <cylinderGeometry args={[0.04, 0.04, 0.7, 8]} />
-        <meshStandardMaterial color="#d4af37" metalness={0.6} roughness={0.3} />
+        <meshStandardMaterial color="#5a5560" metalness={0.6} roughness={0.3} />
       </mesh>
     </group>
   );

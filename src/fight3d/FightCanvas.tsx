@@ -1,12 +1,14 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import BoxerRig, { headWorldY } from './BoxerRig';
+import BoxerRig from './BoxerRig';
+import { makeStage, type Stage } from './fighterBody';
+import { Contacts, ImpactBurst, TimeWarp, newImpact, type ImpactRef, type Incoming } from './Impact';
 import RingScene from './RingScene';
 import Referee, { type RefCall } from './Referee';
 import Nametag from './Nametag';
-import RingScoreboard, { type ScoreboardData } from './Scoreboard';
-import ArenaCrowd, { houseFans, type CrowdPerson } from './ArenaCrowd';
+import { StageShadow } from './FootShadow';
+import ArenaCrowd, { type CrowdPerson } from './ArenaCrowd';
 import type { FighterLoadout } from './loadout';
 import { isKnockdown, type BoxerPose } from './punchDirector';
 import { comboContacts, contactAt, weightOf, type MotionPunch } from './motion';
@@ -37,12 +39,12 @@ export interface Shot {
 }
 
 /**
- * The TV camera: low, just outside the near ropes. Far enough back that both
- * boxers are in frame from their boots to the note on their heads; any closer
- * and the picture is two cropped torsos rather than a fight.
+ * The bout is shot like a 2D fighting game: square to the line between the
+ * corners, at chest height, on a longer lens so the two stay the same size.
+ * CameraAim slides it along with them and widens as they part.
  */
 const CAMERA: Record<RingMode, Shot> = {
-  bout: { position: [0.06, 1.2, 2.85], lookAt: [0, 0.94, 0], fov: 40 },
+  bout: { position: [0, 1.06, 4.5], lookAt: [0, 0.9, 0], fov: 27 },
   locker: { position: [0, 1.0, 3.7], lookAt: [0, 0.74, 0], fov: 36 },
   parade: { position: [0, 1.9, 7.1], lookAt: [0, 0.95, 0.2], fov: 34 },
   walkout: { position: [0, 2, -6], lookAt: [0, 1.4, -13], fov: 42 },
@@ -56,20 +58,17 @@ const INTRO_SHOT: Shot = { position: [1.25, 1.75, 3.7], lookAt: [0, 0.95, 0], fo
  * winner's lower third has the canvas to itself.
  */
 const RESULT_SHOT: Shot = { position: [0, 1.32, 2.95], lookAt: [0, 0.78, 0], fov: 40 };
-/** Half-width, in metres, the bout shot keeps in frame so a narrow ring still shows both corners. */
-const BOUT_HALF_WIDTH = 1.25;
+/** Metres of ring either side of the pair that stay in frame. */
+const BOUT_MARGIN = 0.62;
+/** A phone shows a narrower slice, so the camera may pull back this far to keep both in. */
+const MAX_FOV = 62;
 /**
  * Fraction of the frame the walkout picture is shifted up, so the boxer stands
  * clear of the lower third along the bottom edge.
  */
 const WALKOUT_LIFT = 0.13;
-/** Real seconds the world freezes when a heavy punch lands. */
-const HIT_STOP_S = 0.075;
-/** Real seconds of slow motion as the loser hits the canvas. */
-const KO_SLOW_S = 1.8;
-
-/** World X of each corner. Close enough that a full extension meets the chin. */
-const CORNER_X = 0.55;
+/** World X of each corner: just outside punching range, so a punch has to step in. */
+const CORNER_X = 0.68;
 
 function asPunch(pose?: BoxerPose): MotionPunch | undefined {
   if (
@@ -94,86 +93,46 @@ function wearFrom(self?: number, other?: number): number {
 const EMPTY_FANS: CrowdPerson[] = [];
 
 function punchWeight(kind: MotionPunch): number {
-  if (kind === 'flurry') return 1.12;
-  if (kind === 'uppercut') return 0.95;
+  if (kind === 'flurry') return 0.85;
+  if (kind === 'uppercut') return 1.05;
   if (kind === 'hook') return 0.72;
   if (kind === 'cross') return 0.6;
   if (kind === 'body') return 0.62;
   return 0.48;
 }
 
-interface Contact {
-  level: number;
-  /** World position of the head that got hit. */
-  x: number;
-  y: number;
-  key: number;
-}
+/** A flurry is one clip with this many gloves in it, this far apart. */
+const FLURRY_HITS = 6;
+const FLURRY_EVERY = 0.131;
 
-/**
- * Impact fires when the glove arrives, not when the punch is thrown, so the
- * flash, shake and the other corner's reaction all line up with contact.
- */
 /** Every glove arrival from this boxer's current move, in seconds, with how hard it lands. */
-function contactsOf(attacker?: RingFighter): { at: number; kind: MotionPunch; level: number }[] {
+function contactsOf(attacker?: RingFighter, finishing = false): { at: number; kind: MotionPunch; level: number }[] {
   if (!attacker) return [];
   const speed = weightOf(attacker.loadout.body).speed;
+  if (finishing) return [{ at: contactAt('uppercut') / speed, kind: 'uppercut', level: 1.4 }];
   if (attacker.pose === 'combo') {
     const list = comboContacts(attacker.hits ?? 3);
     return list.map((c, i) => ({
       at: c.at / speed,
       kind: c.kind,
-      level: i === list.length - 1 ? 1.2 + list.length * 0.08 : 0.55 + i * 0.12,
+      level: i === list.length - 1 ? 1.1 : 0.5 + i * 0.1,
+    }));
+  }
+  if (attacker.pose === 'flurry') {
+    return Array.from({ length: FLURRY_HITS }, (_, i) => ({
+      at: (contactAt('flurry') + 0.03 + i * FLURRY_EVERY) / speed,
+      kind: i === FLURRY_HITS - 1 ? ('hook' as const) : ('jab' as const),
+      level: i === FLURRY_HITS - 1 ? 0.95 : 0.42,
     }));
   }
   const kind = asPunch(attacker.pose);
   return kind ? [{ at: contactAt(kind) / speed, kind, level: punchWeight(kind) }] : [];
 }
 
-function useContact(a?: RingFighter, b?: RingFighter, live = true): Contact {
-  const [hit, setHit] = useState<Contact>({ level: 0, x: 0, y: 1.5, key: 0 });
-  const moveA = a?.pose;
-  const moveB = b?.pose;
-  const ko = isKnockdown(a?.pose ?? 'idle') || isKnockdown(b?.pose ?? 'idle');
-
-  useEffect(() => {
-    if (!live || !a || !b) return;
-    const timers: number[] = [];
-    const land = (attacker: RingFighter, defender: RingFighter, x: number) => {
-      const list = contactsOf(attacker);
-      list.forEach((c) => {
-        const at = c.at * 1000;
-        timers.push(
-          window.setTimeout(
-            () =>
-              setHit((h) => ({
-                level: c.level,
-                x,
-                y: headWorldY(defender.loadout) - (c.kind === 'body' ? 0.42 : 0),
-                key: h.key + 1,
-              })),
-            at
-          )
-        );
-        timers.push(window.setTimeout(() => setHit((h) => ({ ...h, level: 0 })), at + (list.length > 1 ? 170 : 260)));
-      });
-    };
-    land(a, b, CORNER_X - 0.08);
-    land(b, a, -CORNER_X + 0.08);
-    return () => timers.forEach((t) => window.clearTimeout(t));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [moveA, moveB, a?.beat, live]);
-
-  useEffect(() => {
-    if (ko && live) setHit((h) => ({ ...h, level: 1.35, key: h.key + 1 }));
-  }, [ko, live]);
-
-  return hit;
-}
-
 function CameraAim({
   mode,
   impact,
+  stage,
   ko,
   call,
   reduced,
@@ -182,7 +141,8 @@ function CameraAim({
   mode: RingMode;
   /** Replaces the locker or parade framing. */
   still?: Shot;
-  impact: number;
+  impact: ImpactRef;
+  stage: Stage;
   /** The corner on the canvas, if anyone is. */
   ko: 'a' | 'b' | null;
   call: RefCall;
@@ -192,7 +152,7 @@ function CameraAim({
   const { camera, size } = useThree();
   const shake = useRef(0);
   const zoom = useRef(0);
-  const prevImpact = useRef(0);
+  const seen = useRef(0);
   const pos = useRef(new THREE.Vector3());
   const look = useRef(new THREE.Vector3());
   const fov = useRef(CAMERA[mode].fov);
@@ -215,18 +175,21 @@ function CameraAim({
     snap.current = true;
   }, [camera, mode, size.width, size.height]);
 
-  useFrame(({ clock }, dt) => {
+  const shakeAt = useRef(0);
+
+  useFrame((_, dt) => {
     if (mode === 'walkout') return;
     const step = Math.min(0.05, Math.max(0.001, dt || 0.016));
-    if (impact > prevImpact.current + 0.08) {
-      shake.current = Math.min(0.85, impact * 0.55);
-      zoom.current = Math.min(1.6, 0.3 + impact * 0.8);
+    if (impact.current.key !== seen.current) {
+      seen.current = impact.current.key;
+      shake.current = impact.current.level;
+      zoom.current = impact.current.level;
     }
-    prevImpact.current = impact;
-    shake.current *= Math.pow(0.06, step);
-    zoom.current *= Math.pow(0.12, step);
+    shake.current *= Math.pow(0.004, step);
+    zoom.current *= Math.pow(0.05, step);
 
-    const t = clock.elapsedTime;
+    // Off the wall clock: the shake carries on while the fight is frozen.
+    shakeAt.current += step;
     const shot =
       mode === 'bout' && call === 'intro'
         ? INTRO_SHOT
@@ -239,21 +202,26 @@ function CameraAim({
     want.look.set(...shot.lookAt);
     let wantFov = shot.fov;
     let rate = 0.12;
-    if (mode === 'bout' && ko) {
-      // Low, on the loser, who falls away from the other corner; drifting slowly across them.
-      const s = ko === 'a' ? -1 : 1;
-      want.pos.set(s * 0.45 + Math.sin(t * 0.3) * 0.2, 1.0, 2.55);
-      want.look.set(s * (CORNER_X + 0.3), 0.4, 0);
-      wantFov = 40;
-      rate = 0.35;
-    } else if (mode === 'bout' && call === 'intro') {
-      rate = 0.4;
-    }
+    if (mode === 'bout' && call === 'intro') rate = 0.4;
     if (mode === 'bout') {
       const aspect = size.width / Math.max(1, size.height);
+      const { a, b } = stage;
+      // Head to boots, so someone flat on the canvas is in the picture too.
+      const left = Math.min(a.x, a.head.x, b.x, b.head.x);
+      const right = Math.max(a.x, a.head.x, b.x, b.head.x);
+      const mid = (left + right) / 2;
+      const high = Math.max(a.y, b.y);
+      if (call === 'fight' || ko) {
+        // Between the two, and up with whoever has been launched.
+        want.pos.x = mid;
+        want.look.x = mid;
+        want.look.y += high * 0.3;
+        rate = 0.004;
+      }
+      const half = (right - left) / 2 + BOUT_MARGIN;
       const dist = want.pos.distanceTo(want.look);
-      const fit = THREE.MathUtils.radToDeg(2 * Math.atan(BOUT_HALF_WIDTH / (dist * aspect)));
-      if (!ko) wantFov = Math.max(wantFov, Math.min(68, fit));
+      const fit = THREE.MathUtils.radToDeg(2 * Math.atan(half / (dist * aspect)));
+      wantFov = Math.max(wantFov + high * 5, Math.min(MAX_FOV, fit));
     }
     const k = snap.current || reduced ? 1 : 1 - Math.pow(rate, step);
     snap.current = false;
@@ -262,93 +230,20 @@ function CameraAim({
     fov.current += (wantFov - fov.current) * k;
     if (reduced) shake.current = zoom.current = 0;
 
-    const j = shake.current * 0.04;
+    const j = shake.current * 0.045;
     camera.position.set(
-      pos.current.x + Math.sin(t * 72) * j,
-      pos.current.y + Math.cos(t * 55) * j * 0.4,
-      pos.current.z - zoom.current * 0.04
+      pos.current.x + Math.sin(shakeAt.current * 72) * j,
+      pos.current.y + Math.cos(shakeAt.current * 55) * j,
+      pos.current.z
     );
     camera.lookAt(look.current);
     const persp = camera as THREE.PerspectiveCamera;
     if (persp.isPerspectiveCamera) {
-      persp.fov = fov.current - zoom.current;
+      persp.fov = fov.current - zoom.current * 1.7;
       persp.updateProjectionMatrix();
     }
   });
   return null;
-}
-
-/**
- * Hit-stop and the knockout slow motion. Everything in the ring animates off
- * the shared clock, so slowing that clock slows the whole fight at once
- * without a postprocessing pass. Runs before every other frame callback.
- */
-function TimeWarp({ hit, ko }: { hit: Contact; ko: boolean }) {
-  const hold = useRef(0);
-  const slow = useRef(0);
-  useEffect(() => {
-    if (hit.level >= 0.9) hold.current = HIT_STOP_S;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hit.key]);
-  useEffect(() => {
-    if (ko) slow.current = KO_SLOW_S;
-  }, [ko]);
-  useFrame(({ clock }, dt) => {
-    const step = Math.min(0.05, Math.max(0, dt || 0));
-    let scale = 1;
-    if (hold.current > 0) {
-      hold.current -= step;
-      scale = 0.05;
-    } else if (slow.current > 0) {
-      slow.current = Math.max(0, slow.current - step);
-      const p = 1 - slow.current / KO_SLOW_S;
-      scale = 0.28 + 0.72 * p * p;
-    }
-    if (scale < 1) clock.elapsedTime -= step * (1 - scale);
-  }, -1);
-  return null;
-}
-
-function ImpactBurst({ hit }: { hit: Contact }) {
-  const active = hit.level > 0;
-  const heavy = hit.level >= 0.9;
-  const mesh = useRef<THREE.Mesh>(null);
-  const star = useRef<THREE.Group>(null);
-  const age = useRef(1);
-  const was = useRef(false);
-  useFrame((_, dt) => {
-    if (active && !was.current) age.current = 0;
-    was.current = active;
-    if (age.current < 1) age.current = Math.min(1, age.current + dt * (heavy ? 3.8 : 5.4));
-    const p = age.current;
-    if (mesh.current) {
-      mesh.current.scale.setScalar(0.12 + p * (heavy ? 0.7 : 0.5));
-      (mesh.current.material as THREE.MeshBasicMaterial).opacity = active || p < 1 ? (1 - p) * 0.85 : 0;
-    }
-    if (star.current) {
-      star.current.rotation.z = p * 2.2;
-      star.current.scale.setScalar(0.22 + p * 0.55);
-      star.current.visible = p < 0.85;
-    }
-  });
-  return (
-    <group position={[hit.x, hit.y, 0.02]}>
-      <mesh ref={mesh}>
-        <sphereGeometry args={[0.16, 10, 10]} />
-        <meshBasicMaterial color="#fff3b0" transparent opacity={0} depthWrite={false} />
-      </mesh>
-      <group ref={star}>
-        <mesh rotation={[0, 0, 0.4]}>
-          <boxGeometry args={[0.05, 0.38, 0.05]} />
-          <meshBasicMaterial color="#ffe566" transparent opacity={0.9} depthWrite={false} />
-        </mesh>
-        <mesh rotation={[0, 0, -0.7]}>
-          <boxGeometry args={[0.05, 0.3, 0.05]} />
-          <meshBasicMaterial color="#fff8e8" transparent opacity={0.85} depthWrite={false} />
-        </mesh>
-      </group>
-    </group>
-  );
 }
 
 /** The creator's stage: a lit plinth the fighter turns on. */
@@ -370,17 +265,17 @@ function Turntable({ yaw, children }: { yaw: number; children: React.ReactNode }
   useEffect(() => () => footShadow.dispose(), [footShadow]);
   useFrame(({ clock }) => {
     if (spin.current) spin.current.rotation.y = THREE.MathUtils.lerp(spin.current.rotation.y, yaw, 0.12);
-    if (ring.current) ring.current.emissiveIntensity = 1.6 + Math.sin(clock.elapsedTime * 2.2) * 0.5;
+    if (ring.current) ring.current.emissiveIntensity = 0.5 + Math.sin(clock.elapsedTime * 2.2) * 0.12;
   });
   return (
     <group position={[0, 0, 0.35]}>
-      <mesh position={[0, 0.03, 0]} receiveShadow castShadow>
+      <mesh position={[0, 0.03, 0]}>
         <cylinderGeometry args={[0.62, 0.68, 0.06, 64]} />
         <meshStandardMaterial color="#17121f" roughness={0.25} metalness={0.6} />
       </mesh>
       <mesh position={[0, 0.062, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <torusGeometry args={[0.6, 0.012, 8, 96]} />
-        <meshStandardMaterial ref={ring} color="#fd9c07" emissive="#fd9c07" emissiveIntensity={1.6} toneMapped={false} />
+        <meshStandardMaterial ref={ring} color="#f1eee8" emissive="#f1eee8" emissiveIntensity={0.5} toneMapped={false} />
       </mesh>
       <mesh position={[0, 0.064, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
         <planeGeometry args={[0.95, 0.95]} />
@@ -394,39 +289,65 @@ function Turntable({ yaw, children }: { yaw: number; children: React.ReactNode }
   );
 }
 
+/** Plain dark paper with one soft light on it, the same as behind the page pictures. */
+function StudioBackdrop() {
+  const paper = useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 512;
+    const g = c.getContext('2d')!;
+    const grad = g.createRadialGradient(256, 230, 0, 256, 230, 330);
+    grad.addColorStop(0, '#4a4556');
+    grad.addColorStop(0.5, '#36323f');
+    grad.addColorStop(1, '#211e28');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 512, 512);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }, []);
+  useEffect(() => () => paper.dispose(), [paper]);
+  return <primitive object={paper} attach="background" />;
+}
+
 function Scene({
   mode,
   a,
   b,
   parade,
   call,
-  hit,
+  stage,
+  impact,
+  hype,
+  onHit,
   fans,
-  board,
   walker,
   walkSeconds,
   walkOffset,
   lockerYaw,
+  framed,
 }: {
   mode: RingMode;
   a?: RingFighter;
   b?: RingFighter;
   parade?: RingFighter[];
   call: RefCall;
-  hit: Contact;
+  stage: Stage;
+  impact: ImpactRef;
+  hype: number;
+  onHit: (level: number) => void;
   fans: CrowdPerson[];
-  board: ScoreboardData | null;
   walker?: Walker;
   walkSeconds: number;
   walkOffset: number;
   lockerYaw: number;
+  /** A line-up with its own framing stands in a plain studio, like the page pictures. */
+  framed: boolean;
 }) {
   const crowd = useMemo(() => {
     const taken = new Set(
-      [a?.name, b?.name, ...fans.map((f) => f.name)].filter((n): n is string => Boolean(n)).map((n) => n.toLowerCase())
+      [a?.name, b?.name].filter((n): n is string => Boolean(n)).map((n) => n.toLowerCase())
     );
-    const extras = houseFans([...taken]).filter((f) => !taken.has(f.name.toLowerCase()));
-    return [...fans.map((f) => ({ ...f, named: true })), ...extras].slice(0, 8);
+    return fans.filter((f) => !taken.has(f.name.toLowerCase())).slice(0, 8).map((f) => ({ ...f, named: true }));
   }, [a?.name, b?.name, fans]);
 
   if (mode === 'walkout') {
@@ -437,19 +358,26 @@ function Scene({
     ) : null;
   }
 
-  const headA = a ? headWorldY(a.loadout) : 1.15;
-  const headB = b ? headWorldY(b.loadout) : 1.15;
-  const timesFrom = (attacker?: RingFighter) => {
-    const list = contactsOf(attacker);
-    return list.length ? list.map(({ at, kind }) => ({ at, kind })) : undefined;
-  };
+  // The knockout blow is the winner's: it lands before the loser goes down.
+  const aFinishes = a?.pose === 'won' && isKnockdown(b?.pose ?? 'idle');
+  const bFinishes = b?.pose === 'won' && isKnockdown(a?.pose ?? 'idle');
+  const fromA = contactsOf(a, aFinishes);
+  const fromB = contactsOf(b, bFinishes);
+  const incoming: Incoming[] = [
+    ...fromA.map((c) => ({ ...c, on: 'b' as const })),
+    ...fromB.map((c) => ({ ...c, on: 'a' as const })),
+  ].sort((x, y) => x.at - y.at);
 
   return (
     <>
-      <RingScene studio={mode === 'locker'} proceduralRing={mode !== 'locker'} />
+      {framed ? (
+        <StudioBackdrop />
+      ) : (
+        <RingScene studio={mode === 'locker'} proceduralRing={mode !== 'locker'} openFront={mode === 'bout'} />
+      )}
       {mode === 'bout' && (
         <Suspense fallback={null}>
-          <ArenaCrowd people={crowd} hype={Math.min(1.2, hit.level + 0.15)} />
+          <ArenaCrowd people={crowd} hype={hype} />
         </Suspense>
       )}
       <Suspense fallback={null}>
@@ -468,8 +396,10 @@ function Scene({
                 facing={1}
                 dance={a.dance}
                 hits={a.hits}
-                hitTimes={timesFrom(b)}
-                foe={[CORNER_X, headB, 0]}
+                hitTimes={fromB}
+                stage={stage}
+                corner="a"
+                finisher={aFinishes}
                 wear={wearFrom(a.votes, b.votes)}
               />
             </group>
@@ -481,14 +411,24 @@ function Scene({
                 facing={-1}
                 dance={b.dance}
                 hits={b.hits}
-                hitTimes={timesFrom(a)}
-                foe={[-CORNER_X, headA, 0]}
+                hitTimes={fromA}
+                stage={stage}
+                corner="b"
+                finisher={bFinishes}
                 wear={wearFrom(b.votes, a.votes)}
               />
             </group>
+            <StageShadow stage={stage} side="a" />
+            <StageShadow stage={stage} side="b" />
             <Referee call={call} />
-            <ImpactBurst hit={hit} />
-            {board && <RingScoreboard {...board} />}
+            <Contacts
+              beat={`${a.beat}|${a.pose}|${b.beat}|${b.pose}`}
+              incoming={incoming}
+              stage={stage}
+              impact={impact}
+              onHit={onHit}
+            />
+            <ImpactBurst impact={impact} />
           </>
         )}
         {mode === 'parade' &&
@@ -497,8 +437,8 @@ function Scene({
             const x = span === 1 ? 0 : (i - (span - 1) / 2) * 1.15;
             return (
               <group key={`${f.name}-${i}`} position={[x, 0, 0.4]}>
-                <BoxerRig loadout={f.loadout} pose={f.pose} facing={1} faceCamera />
-                <Nametag name={f.name} y={1.85} width={0.9} />
+                <BoxerRig loadout={f.loadout} pose={f.pose} beat={f.beat} dance={f.dance} facing={1} faceCamera />
+                {f.name && <Nametag name={f.name} y={1.85} width={0.9} plate={!framed} />}
               </group>
             );
           })}
@@ -519,7 +459,6 @@ export default function FightCanvas({
   className = '',
   call = 'fight',
   fans = EMPTY_FANS,
-  board = null,
   walker,
   walkSeconds = 30,
   walkOffset = 0,
@@ -533,7 +472,6 @@ export default function FightCanvas({
   className?: string;
   call?: RefCall;
   fans?: CrowdPerson[];
-  board?: ScoreboardData | null;
   /** Who is entering, in walkout mode. */
   walker?: Walker;
   walkSeconds?: number;
@@ -559,8 +497,18 @@ export default function FightCanvas({
   }));
   const reduced =
     typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const hit = useContact(a, b, mode === 'bout');
-  const impact = mode === 'bout' ? hit.level : 0;
+  const impact = useRef(newImpact());
+  const [stage] = useState(() => makeStage(CORNER_X));
+  // The stands jump with a big shot, then settle.
+  const [hype, setHype] = useState(0.15);
+  const calm = useRef(0);
+  const onHit = useCallback((level: number) => {
+    if (level < 0.9) return;
+    setHype(1.2);
+    window.clearTimeout(calm.current);
+    calm.current = window.setTimeout(() => setHype(0.15), 900);
+  }, []);
+  useEffect(() => () => window.clearTimeout(calm.current), []);
   const ko: 'a' | 'b' | null =
     mode !== 'bout' ? null : isKnockdown(a?.pose ?? 'idle') ? 'a' : isKnockdown(b?.pose ?? 'idle') ? 'b' : null;
 
@@ -573,27 +521,29 @@ export default function FightCanvas({
   return (
     <div className={`ring3d ring3d--${mode} ${className}`.trim()}>
       <Canvas
-        shadows
         dpr={[1, 1.5]}
         frameloop={live && !reduced ? 'always' : 'demand'}
         gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
         camera={cameraOptions}
       >
-        <CameraAim mode={mode} impact={impact} ko={ko} call={call} reduced={reduced} still={shot} />
-        {mode === 'bout' && !reduced && <TimeWarp hit={hit} ko={ko !== null} />}
+        <CameraAim mode={mode} impact={impact} stage={stage} ko={ko} call={call} reduced={reduced} still={shot} />
+        {mode === 'bout' && !reduced && <TimeWarp impact={impact} />}
         <Scene
           mode={mode}
           a={a}
           b={b}
           parade={parade}
           call={call}
-          hit={hit}
+          stage={stage}
+          impact={impact}
+          hype={hype}
+          onHit={onHit}
           fans={fans}
-          board={board}
           walker={walker}
           walkSeconds={walkSeconds}
           walkOffset={walkOffset}
           lockerYaw={lockerYaw}
+          framed={mode === 'parade' && Boolean(shot)}
         />
       </Canvas>
     </div>

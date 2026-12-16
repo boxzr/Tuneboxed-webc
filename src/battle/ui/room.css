@@ -15,6 +15,13 @@
   max-width: 560px;
 }
 
+/* A desktop has room for a ring worth watching. */
+@media (min-width: 1000px) {
+  .bt-room__col {
+    max-width: 760px;
+  }
+}
+
 /* ---------- Header ---------- */
 
 /* Lobby: the code is the whole screen's job, because someone is reading it
@@ -67,8 +74,8 @@
 }
 
 .bt-copy:hover {
-  color: var(--tb-orange);
-  border-color: var(--tb-orange);
+  color: var(--tb-ink);
+  border-color: var(--tb-ink);
 }
 
 /* Mid-match: shrinks to a strip so the screen belongs to the game. */
@@ -201,7 +208,7 @@
   line-height: 1.15;
   /* The prompt is the question the whole round answers, so it is set in the
      brand orange, flat, rather than sitting in body ink. */
-  color: var(--tb-orange);
+  color: var(--tb-ink);
 }
 
 .bt-locked {
@@ -327,7 +334,7 @@
   text-align: center;
   font-size: 0.9rem;
   font-weight: 700;
-  color: var(--tb-blue-deep);
+  color: var(--tb-ink);
 }
 
 /* Music video picks. Letterboxed on black so a portrait clip and a
@@ -362,6 +369,7 @@
   border: 1.5px solid var(--tb-border);
   border-radius: var(--tb-r-control);
   background: var(--tb-surface);
+  color: var(--tb-ink);
   font-family: inherit;
   text-align: left;
   cursor: pointer;
@@ -372,7 +380,7 @@
 }
 
 .bt-choice:hover:not(:disabled) {
-  border-color: var(--tb-orange);
+  border-color: var(--tb-ink);
 }
 
 .bt-choice:active:not(:disabled) {
@@ -391,10 +399,10 @@
   inset: 0;
   border-radius: inherit;
   z-index: -1;
-  background: linear-gradient(90deg, rgba(253, 156, 7, 0.16), rgba(253, 156, 7, 0.06));
   transform-origin: left center;
   transition: transform 600ms cubic-bezier(0.22, 1.2, 0.36, 1);
   pointer-events: none;
+  background: rgba(241, 238, 232, 0.1);
 }
 
 .bt-choice--chosen .bt-choice__art {
@@ -407,7 +415,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bt-choice__share { transition: none; }
+  .bt-choice__share { transition: none;
+  background: rgba(241, 238, 232, 0.1);
+}
   .bt-choice--chosen .bt-choice__art { animation: none; }
 }
 
@@ -415,9 +425,8 @@
   cursor: default;
 }
 
-.bt-choice--chosen {
-  border-color: var(--tb-orange);
-  background: rgba(253, 156, 7, 0.08);
+.bt-choice--chosen {  border-color: var(--tb-ink);
+  background: rgba(241, 238, 232, 0.08);
 }
 
 /* A judging host crowns with one tap, so the whole card is the button. */
@@ -431,11 +440,11 @@
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border-radius: 999px;
-  background: linear-gradient(135deg, var(--tb-orange-deep), var(--tb-orange));
-  color: #fff;
   font-size: 0.8rem;
   font-weight: 800;
+  background: var(--tb-act);
+  color: var(--tb-act-ink);
+  border-radius: 4px;
 }
 
 /* Chat votes by position, so the number has to be as readable as the song. */
@@ -447,7 +456,7 @@
   height: 26px;
   border-radius: 50%;
   background: var(--tb-ink);
-  color: #fff;
+  color: var(--tb-act-ink);
   font-size: 0.8rem;
   font-weight: 800;
 }
@@ -500,7 +509,7 @@
   font-size: 1.15rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  color: var(--tb-orange);
+  color: var(--tb-ink);
 }
 
 /* ---------- Reveal and champion ---------- */
@@ -513,7 +522,7 @@
 .bt-reveal__crown,
 .bt-champion__trophy {
   display: inline-flex;
-  color: var(--tb-orange);
+  color: var(--tb-ink);
   margin-bottom: 8px;
   animation: bt-drop var(--dur-enter) var(--ease-swift);
 }
@@ -522,14 +531,12 @@
 .bt-champion__name {
   margin: 6px 0 0;
   padding: 0 0.08em;
-  font-family: var(--tb-font-display);
-  font-stretch: var(--tb-fight-stretch);
-  font-size: 2.4rem;
-  font-weight: 900;
-  font-style: italic;
-  line-height: 0.95;
-  letter-spacing: 0;
-  text-transform: uppercase;
+  font-family: var(--tb-font-headline);
+  font-stretch: 100%;
+  font-size: 2.2rem;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
   overflow-wrap: break-word;
 }
 
@@ -561,8 +568,6 @@
   margin-bottom: 6px;
   font-size: 0.72rem;
   font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--tb-ink-muted);
 }
 
@@ -580,7 +585,7 @@
 }
 
 .bt-theme__input:focus {
-  outline: 2px solid var(--tb-orange);
+  outline: 2px solid var(--tb-ink);
   outline-offset: 1px;
 }
 
@@ -710,7 +715,7 @@
 }
 
 .bt-settings-btn svg {
-  color: var(--tb-orange);
+  color: var(--tb-ink);
   flex-shrink: 0;
 }
 
@@ -731,7 +736,7 @@
 }
 
 .bt-settings-btn--open {
-  border-color: var(--tb-orange);
+  border-color: var(--tb-ink);
 }
 
 .bt-settings-panel {
@@ -745,7 +750,7 @@
   font-size: 0.8rem;
   font-weight: 800;
   letter-spacing: 0.12em;
-  color: var(--tb-peach);
+  color: var(--tb-ink);
 }
 
 .bt-settings-panel > .bt-eyebrow {
@@ -920,11 +925,8 @@
   background: rgba(255, 255, 255, 0.05);
 }
 
-.bt-seg__opt--on {
-  background: linear-gradient(180deg, var(--tb-orange), var(--tb-orange-deep));
-  color: #fff;
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
-  box-shadow: var(--tb-shadow-orange);
+.bt-seg__opt--on {  background: var(--tb-act);
+  color: var(--tb-act-ink);
 }
 
 .bt-stepper {
@@ -998,7 +1000,7 @@
   margin-top: -8px;
   border: 2px solid #fff;
   border-radius: 50%;
-  background: var(--tb-orange);
+  background: var(--tb-ink);
   box-shadow: var(--tb-shadow-orange);
 }
 
@@ -1007,7 +1009,7 @@
   height: 22px;
   border: 2px solid #fff;
   border-radius: 50%;
-  background: var(--tb-orange);
+  background: var(--tb-ink);
   box-shadow: var(--tb-shadow-orange);
 }
 
@@ -1016,7 +1018,7 @@
 }
 
 .bt-slider:focus-visible::-webkit-slider-thumb {
-  outline: 2px solid var(--tb-blue);
+  outline: 2px solid var(--tb-ink);
   outline-offset: 2px;
 }
 
@@ -1033,7 +1035,7 @@
 .bt-slider__now {
   font-size: 1.05rem;
   font-weight: 800;
-  color: var(--tb-orange-deep);
+  color: var(--tb-ink);
 }
 
 .bt-end {
@@ -1083,7 +1085,7 @@
 }
 
 .bt-mix__row--live .bt-mix__name {
-  color: var(--tb-orange-deep);
+  color: var(--tb-ink);
 }
 
 .bt-mix__pct {

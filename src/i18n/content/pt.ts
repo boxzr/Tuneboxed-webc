@@ -53,6 +53,21 @@ const pt: Copy = {
     streamersLink: 'Como colocar na sua stream',
   },
 
+  builder: {
+    title: "Monte seu boxeador",
+    sub: "Escolha a cor, o uniforme e o porte. Seu boxeador fica salvo e entra no ringue com a sua música.",
+    colour: "Cor",
+    head: "Cabeça",
+    flag: "Bandeira",
+    trunks: "Calção",
+    gloves: "Luvas",
+    boots: "Botas",
+    build: "Porte",
+    builds: ["Leve", "Médio", "Pesado"],
+    random: "Me surpreenda",
+    preview: "Seu boxeador",
+  },
+
   tutorial: {
     kicker: "Como jogar",
     title: "Aprenda em 30 segundos",

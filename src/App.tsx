@@ -1,6 +1,5 @@
-import { useState, useEffect, lazy, Suspense } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Routes, Route, Link, Navigate, useLocation, useParams } from 'react-router-dom';
-import { motion, useReducedMotion } from 'framer-motion';
 import './App.css';
 import tuneboxedLogo from './assets/tuneboxed-battle-logo.png';
 import { trackPageView } from './lib/analytics';
@@ -14,13 +13,21 @@ import About from './pages/About';
 import Winners from './pages/Winners';
 import HowToPlayPage from './pages/HowToPlayPage';
 import Stats from './components/Stats';
-import Reveal, { MOTION } from './components/Reveal';
-import { useMagnetic, useTilt } from './lib/pointerFx';
+import Reveal from './components/Reveal';
+import HeroTitle, { type HeroTitleHandle } from './components/HeroTitle';
+import HeroFight from './components/HeroFight';
+import BoxerBuilder from './components/BoxerBuilder';
+import TiltCard from './components/TiltCard';
+import WhenNear from './components/WhenNear';
 import { CONTENT_PAGES } from './pages/PageLayout';
 import LanguagePicker from './i18n/LanguagePicker';
 import { useCopy } from './i18n/LanguageContext';
 import './battle/battle.css';
 import './pages/pages.css';
+import './styles/ring.css';
+import jabShot from './assets/ring/shot_jab.webp';
+import comboShot from './assets/ring/shot_combo.webp';
+import koShot from './assets/ring/shot_ko.webp';
 
 // Pages most visitors never open load on demand, so the home page is not
 // waiting on their code (or the 3D engine the room pages pull in).
@@ -34,18 +41,12 @@ const SharedSong = lazy(() => import('./pages/SharedSong'));
 
 const APP_STORE_URL = 'https://apps.apple.com/us/app/tuneboxed/id6747647968';
 
-/* Shared by every element in the hero so the whole sequence has one rhythm. */
-const heroItem = {
-  hidden: { opacity: 0, y: MOTION.rise },
-  shown: { opacity: 1, y: 0 },
-};
-const heroTransition = { duration: MOTION.duration, ease: MOTION.easeOut };
+/** Frames from the fight itself, one per entry in `copy.home.points`. Sharing a code has nothing to show. */
+const POINT_SHOTS = [jabShot, comboShot, koShot, null];
 
 function MainWebsite() {
   const [isAdminVisible, setIsAdminVisible] = useState(false);
-  const reduced = useReducedMotion();
-  const ringTilt = useTilt<HTMLDivElement>(5);
-  const ctaMagnet = useMagnetic<HTMLAnchorElement>();
+  const title = useRef<HeroTitleHandle>(null);
   const copy = useCopy();
   const { nav, home } = copy;
 
@@ -146,106 +147,63 @@ function MainWebsite() {
       </nav>
 
       <main className="home">
-        {/* The hero is above the fold, so it animates on mount rather than on
-            scroll. Each piece is offset by a beat so the eye is led from the
-            headline down to the form instead of everything landing at once. */}
-        {/* A dark, lit arena rather than the white page the rest of the site
-            uses. Boxing happens under lights, and the competitors' pages are
-            both dark, so a white marketing page reads as the plainer product
-            however good the game underneath is. */}
-        <section className="home-arena">
-          <div className="home-arena__lights" aria-hidden="true" />
-
-          {/* Two columns on a wide screen: the form on the left because
-              getting into a room is still the job of this page, and a bout
-              fighting itself on the right because that is the part no
-              competitor has. Stacks on a phone, form first. */}
-          <motion.div
-            className="home-hero home-hero--split"
-            initial={reduced ? undefined : 'hidden'}
-            animate={reduced ? undefined : 'shown'}
-            variants={{ hidden: {}, shown: { transition: { staggerChildren: MOTION.stagger } } }}
-          >
-            <motion.div
-              className="home-pitch"
-              variants={{ hidden: {}, shown: { transition: { staggerChildren: MOTION.stagger } } }}
-            >
-              <motion.span className="home-kicker" variants={heroItem} transition={heroTransition}>
-                <img src={tuneboxedLogo} alt="" />
-                TuneBoxed
-              </motion.span>
-
-              <motion.h1 className="battle-hero-title" variants={heroItem} transition={heroTransition}>
-                {home.headline} <em>{home.headlineEm}</em>
-              </motion.h1>
-
-              <motion.p className="home-lede" variants={heroItem} transition={heroTransition}>
-                {home.lede}
-              </motion.p>
-
-              <motion.p className="battle-hero-sub" variants={heroItem} transition={heroTransition}>
-                {home.sub}
-              </motion.p>
-
-              <motion.div
-                className="battle battle--embedded battle-hero-card"
-                variants={heroItem}
-                transition={heroTransition}
-              >
-                <BattleEntry showIntro={false} />
-              </motion.div>
-            </motion.div>
-
-            {/* The real BoxingMatch, not a picture of one, so the pitch cannot
-                promise something the game does not do. */}
-            <motion.div className="home-ring" variants={heroItem} transition={heroTransition}>
-              <span className="home-ring__tag">
-                <span className="home-ring__dot" aria-hidden="true" />
-                {home.ringTag}
-              </span>
-              <div ref={ringTilt} className="home-ring__tilt">
-                <FightDemo />
-              </div>
-            </motion.div>
-          </motion.div>
+        <section className="hero">
+          <div className="hero__pitch">
+            <HeroTitle ref={title} lead={home.headline} punch={home.headlineEm} />
+            <p className="hero__lede">{home.lede}</p>
+            <div className="battle battle--embedded ring-form">
+              <BattleEntry showIntro={false} />
+            </div>
+          </div>
+          <HeroFight title={title} />
         </section>
 
-        <Reveal as="section" className="home-how">
-          <h2 className="home-how__title">{home.howTitle}</h2>
-          <p className="home-how__sub">{home.howSub}</p>
+        <BoxerBuilder />
 
-          <ul className="home-points">
-            {home.points.map((pt) => (
+        <section className="moves">
+          <header className="moves__head">
+            <h2>{home.howTitle}</h2>
+            <p>{home.howSub}</p>
+          </header>
+          <ol className="moves__list">
+            {home.points.map((pt, n) => (
               <li key={pt.title}>
-                <strong>{pt.title}</strong>
-                {pt.body}
+                {POINT_SHOTS[n] && <img src={POINT_SHOTS[n]!} alt="" width={1200} height={675} loading="lazy" />}
+                <h3>{pt.title}</h3>
+                <p>{pt.body}</p>
               </li>
             ))}
-          </ul>
+          </ol>
+        </section>
 
-          <div className="home-how__cta">
-            <Link ref={ctaMagnet} to="/battle" className="app-store-btn">
+        {/* The real BoxingMatch, not a picture of one, so the pitch cannot
+            promise something the game does not do. */}
+        <section className="live">
+          <div className="live__head">
+            <h2>{home.ringTag}</h2>
+            <p>{home.sub}</p>
+          </div>
+          <WhenNear>
+            <TiltCard deg={2}>
+              <FightDemo />
+            </TiltCard>
+          </WhenNear>
+        </section>
+
+        <section className="closing">
+          <Stats />
+          <div className="closing__cta">
+            <Link to="/battle" className="app-store-btn">
               {nav.startBattle}
             </Link>
-            <Link to="/how-to-play" className="home-how__link">
+            <Link to="/how-to-play" className="text-link">
               {nav.howToPlay}
             </Link>
+            <Link to="/streamers" className="text-link">
+              {home.streamersLink}
+            </Link>
           </div>
-        </Reveal>
-
-        <Reveal as="div">
-          <Stats />
-        </Reveal>
-
-        {/* Under the stat line rather than beside the main call to action.
-            It is the one link on the page aimed at streamers specifically, so
-            it reads as a footnote to the numbers instead of competing with
-            "start a battle". */}
-        <Reveal as="div" className="home-streamers">
-          <Link to="/streamers" className="home-how__link">
-            {home.streamersLink}
-          </Link>
-        </Reveal>
+        </section>
       </main>
 
       <Reveal as="div">

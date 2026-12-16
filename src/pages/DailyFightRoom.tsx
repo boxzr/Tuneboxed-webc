@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import BoxingMatch from '../battle/ui/BoxingMatch';
 import { CrownIcon } from '../battle/ui/icons';
-import PixelFX from '../components/PixelFX';
 import RollingNumber from '../components/RollingNumber';
 import { defaultLoadout } from '../fight3d/loadout';
 import {
@@ -182,13 +181,11 @@ export default function DailyFightRoom() {
   if (screen === 'champion' && champion) {
     return (
       <main className="df-room df-room--center">
-        <PixelFX effect="confetti" loop scale={5} className="df-champ__confetti" />
         <div className="df-champ">
           <div className="df-champ__label">
             <CrownIcon /> {card.genre} champion
           </div>
           <div className="tb-fx-anchor">
-            <PixelFX effect="levelUp" scale={4} className="tb-fx" />
             {champion.artworkUrl && <img className="df-champ__art" src={champion.artworkUrl} alt="" />}
           </div>
           <h1 className="df-champ__title">{champion.title}</h1>

@@ -3,7 +3,7 @@ export { default as LockerRoom } from './LockerRoom';
 export { default as BoxerRig } from './BoxerRig';
 export { default as Referee, type RefCall } from './Referee';
 export { default as Nametag } from './Nametag';
-export { houseFans, type CrowdPerson } from './ArenaCrowd';
+export { type CrowdPerson } from './ArenaCrowd';
 export {
   parseLoadout,
   encodeLoadout,

@@ -15,6 +15,7 @@ import { useAudioSettings, useBoardAudioPresent } from '../battle/useAudioSettin
 import { BRACKET_CAP, PARTY_ROUNDS, PICK_SECONDS } from '../battle/rules';
 import { endBattle, type HostContext, nextHostAction } from '../battle/hostActions';
 import { uniqueLeader } from '../battle/voteLeader';
+import { countCrowns, crownLeader } from '../battle/crowns';
 import SongPicker from '../battle/SongPicker';
 import LobbySongs from '../battle/LobbySongs';
 import EmbedPlayer from '../battle/EmbedPlayer';
@@ -44,7 +45,7 @@ import NowPlaying from '../battle/ui/NowPlaying';
 import Roster from '../battle/ui/Roster';
 import { bracketFighters, pairFighters, spectators } from '../battle/bout';
 import { CreateBoxerButton } from '../fight3d/LockerRoom';
-import { encodeLoadout, type FighterLoadout } from '../fight3d/loadout';
+import { encodeLoadout, readLocalLoadout, type FighterLoadout } from '../fight3d/loadout';
 import {
   Card,
   CountdownRing,
@@ -124,6 +125,14 @@ export default function BattleRoom() {
     [token, me]
   );
 
+  // A boxer built on the home page walks out without a trip to the locker
+  // room. A seat that already carries a look keeps it.
+  useEffect(() => {
+    if (!me || me.avatar_seed?.startsWith('tb1.')) return;
+    const saved = readLocalLoadout();
+    if (saved) persistLoadout(saved);
+  }, [me, persistLoadout]);
+
   const phase = round?.phase ?? null;
   const pick = usePickSeconds();
   const audio = useAudioSettings(submissions);
@@ -201,14 +210,7 @@ export default function BattleRoom() {
     let live = true;
     void Promise.all([battle.getRounds(roomId), battle.getRoomSubmissions(roomId)]).then(
       ([rounds, subs]) => {
-        const byId = new Map(subs.map((s) => [s.id, s]));
-        const next: Record<string, number> = {};
-        for (const r of rounds) {
-          const sub = r.winner_submission_id ? byId.get(r.winner_submission_id) : undefined;
-          if (!sub) continue;
-          next[sub.player_id] = (next[sub.player_id] ?? 0) + 1;
-        }
-        if (live) setCrowns(next);
+        if (live) setCrowns(countCrowns(rounds, subs));
       }
     );
     return () => {
@@ -1244,19 +1246,6 @@ function startBlocker(
     : connected;
   const missing = room.min_players - players.length;
   return missing > 0 ? `Waiting for ${missing} more to start.` : null;
-}
-
-function crownLeader(crowns: Record<string, number>, players: BattlePlayer[]): string | null {
-  let best: string | null = null;
-  let n = 0;
-  for (const p of players) {
-    const c = crowns[p.id] ?? 0;
-    if (c > n) {
-      n = c;
-      best = p.id;
-    }
-  }
-  return n > 0 ? best : null;
 }
 
 /**

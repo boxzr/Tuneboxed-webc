@@ -11,17 +11,17 @@ export interface PunchPhase {
 }
 
 /**
- * 3D boxing beat, in the Ready 2 Rumble PlayStation sense: a readable
- * wind-up, an extension that stays on the chin, then a step back to guard.
- * Not a 2D snap-arcade cycle.
+ * Fighting-game timing: a load-up long enough to read, a snap of a few frames
+ * that arrives at full speed, a freeze on contact, then a recovery. The snap
+ * is the short one; that is what makes it hit.
  */
 export function punchPhases(kind: MotionPunch): PunchPhase {
-  if (kind === 'jab') return { wind: 0.1, snap: 0.12, hold: 0.1, rec: 0.22 };
-  if (kind === 'cross') return { wind: 0.12, snap: 0.12, hold: 0.1, rec: 0.24 };
-  if (kind === 'hook') return { wind: 0.14, snap: 0.14, hold: 0.12, rec: 0.28 };
-  if (kind === 'body') return { wind: 0.13, snap: 0.13, hold: 0.12, rec: 0.26 };
-  if (kind === 'uppercut') return { wind: 0.16, snap: 0.14, hold: 0.14, rec: 0.28 };
-  return { wind: 0.08, snap: 0.08, hold: 0.85, rec: 0.18 };
+  if (kind === 'jab') return { wind: 0.12, snap: 0.06, hold: 0.1, rec: 0.22 };
+  if (kind === 'cross') return { wind: 0.16, snap: 0.07, hold: 0.12, rec: 0.26 };
+  if (kind === 'hook') return { wind: 0.19, snap: 0.09, hold: 0.12, rec: 0.3 };
+  if (kind === 'body') return { wind: 0.17, snap: 0.07, hold: 0.13, rec: 0.28 };
+  if (kind === 'uppercut') return { wind: 0.24, snap: 0.1, hold: 0.26, rec: 0.34 };
+  return { wind: 0.12, snap: 0.06, hold: 0.85, rec: 0.24 };
 }
 
 /** Seconds into a punch when the glove meets the other boxer. */
@@ -31,40 +31,40 @@ export function contactAt(kind: MotionPunch): number {
 }
 
 /** Hands alternate, so a combo reads as a combination rather than one arm pumping. */
-export const COMBO_SEQ: MotionPunch[] = ['jab', 'cross', 'uppercut', 'hook', 'body'];
+export const COMBO_SEQ: MotionPunch[] = ['jab', 'cross', 'hook', 'body'];
 /** Seconds each punch of a combo gets. */
 export const COMBO_SEG = 0.3;
 /** Each punch in a combo plays its normal clip this much faster. */
-const COMBO_RATE = 1.8;
+const COMBO_RATE = 1.35;
+
+/** Every string ends on the launcher: the last shot always sends them up. */
+function comboKind(index: number, hits: number): MotionPunch {
+  return index === hits - 1 ? 'uppercut' : COMBO_SEQ[index % COMBO_SEQ.length];
+}
 
 /** Which punch of an `hits`-long combo is playing, and how far into its own clip. */
 export function comboMove(age: number, hits: number): { kind: MotionPunch; age: number; index: number } | null {
-  const index = Math.floor(age / COMBO_SEG);
-  if (index >= hits) return null;
-  const kind = COMBO_SEQ[index % COMBO_SEQ.length];
-  return { kind, age: (age - index * COMBO_SEG) * COMBO_RATE, index };
+  const index = Math.min(hits - 1, Math.floor(age / COMBO_SEG));
+  const kind = comboKind(index, hits);
+  const own = (age - index * COMBO_SEG) * COMBO_RATE;
+  return own > punchDuration(kind) ? null : { kind, age: own, index };
 }
 
 /** Seconds after the combo starts when each glove lands. */
 export function comboContacts(hits: number): { at: number; kind: MotionPunch }[] {
   return Array.from({ length: hits }, (_, i) => {
-    const kind = COMBO_SEQ[i % COMBO_SEQ.length];
+    const kind = comboKind(i, hits);
     return { at: i * COMBO_SEG + contactAt(kind) / COMBO_RATE, kind };
   });
 }
 
 export function comboDuration(hits: number): number {
-  return hits * COMBO_SEG + 0.25;
+  return (hits - 1) * COMBO_SEG + punchDuration('uppercut') / COMBO_RATE;
 }
 
 export function punchDuration(kind: MotionPunch): number {
   const p = punchPhases(kind);
   return p.wind + p.snap + p.hold + p.rec;
-}
-
-function easeOutCubic(t: number): number {
-  const x = Math.min(1, Math.max(0, t));
-  return 1 - (1 - x) ** 3;
 }
 
 export function punchPhaseAt(age: number, kind: MotionPunch): PunchPhaseName {
@@ -94,7 +94,8 @@ export function punchOut(age: number, kind: MotionPunch): number {
   }
   if (age < p.wind) return -0.38 * (age / p.wind);
   const after = age - p.wind;
-  if (after < p.snap) return -0.38 + 1.38 * easeOutCubic(after / p.snap);
+  // Still speeding up when it lands; the freeze on contact is what stops it.
+  if (after < p.snap) return -0.38 + 1.38 * Math.pow(after / p.snap, 1.5);
   const afterHold = after - p.snap;
   if (afterHold < p.hold) return 1;
   const rec = (afterHold - p.hold) / p.rec;
@@ -103,21 +104,26 @@ export function punchOut(age: number, kind: MotionPunch): number {
 }
 
 /**
- * Close the gap on the punch, then ease back to range.
- * Distance is tuned so a fully extended glove meets the other chin.
+ * How much of the gap to the other boxer is closed: a lean back to gather, a
+ * dash that covers the floor, and 1 when the glove arrives. The rig turns it
+ * into metres from where the other boxer actually is, so a punch never falls
+ * short and never goes through them.
  */
 export function stepIn(age: number, kind: MotionPunch): number {
   const p = punchPhases(kind);
-  if (kind === 'flurry') return 0.3 + Math.sin(age * 14) * 0.04;
-  if (age < p.wind) return -0.08 * (age / p.wind);
-  const after = age - p.wind;
-  if (after < p.snap) return -0.08 + 0.4 * easeOutCubic(after / p.snap);
-  const afterHold = after - p.snap;
-  if (afterHold < p.hold) return 0.32;
-  const rec = (afterHold - p.hold) / p.rec;
-  if (rec >= 1) return 0;
-  return 0.32 * (1 - rec * rec);
+  const go = p.wind * 0.55;
+  if (age < go) return -0.1 * Math.sin((age / go) * (Math.PI / 2));
+  const land = p.wind + p.snap;
+  if (age < land) {
+    const u = (age - go) / (land - go);
+    return -0.1 + 1.1 * u * u * (3 - 2 * u);
+  }
+  return Math.max(0, 1 - Math.max(0, age - land - p.hold) / p.rec);
 }
+
+/** Seconds face up on the canvas after a launch, and to spring back up. */
+export const FLOORED_S = 0.28;
+export const KIP_UP_S = 0.42;
 
 /**
  * What the other corner does when that punch lands.

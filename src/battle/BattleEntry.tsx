@@ -5,8 +5,6 @@ import { isLocalPreview, liveRoomUrl } from '../lib/publicUrl';
 import { supabaseConfigured } from '../lib/supabase';
 import { signInWithTwitch, signOut, useTwitchIdentity } from '../lib/twitchAuth';
 import { useCopy } from '../i18n/LanguageContext';
-import PixelFX from '../components/PixelFX';
-import { useMagnetic } from '../lib/pointerFx';
 
 type Props = {
   /** Prefilled when a viewer follows a share link that already names the room. */
@@ -41,7 +39,6 @@ export default function BattleEntry({
   const [name, setName] = useState(() => battle.lastName());
   const [code, setCode] = useState(initialCode.toUpperCase());
   const [busy, setBusy] = useState<'join' | 'create' | null>(null);
-  const actionMagnet = useMagnetic<HTMLDivElement>(0.15, 6);
   const [error, setError] = useState<string | null>(null);
   const { identity } = useTwitchIdentity();
 
@@ -54,6 +51,7 @@ export default function BattleEntry({
   const [mode, setMode] = useState<'host' | 'join'>(invited ? 'join' : 'host');
   const [playKind, setPlayKind] = useState<'party' | 'bracket'>('party');
   const codeRef = useRef<HTMLInputElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
 
   // Choosing to join is a request to type a code, so the cursor goes there
   // rather than making them reach for the field they just asked for. Skipped
@@ -131,6 +129,7 @@ export default function BattleEntry({
         </label>
         <input
           id="battle-name"
+          ref={nameRef}
           className="battle-input"
           value={name}
           maxLength={24}
@@ -148,8 +147,7 @@ export default function BattleEntry({
             className={`battle-mode${playKind === 'party' ? ' battle-mode--on' : ''}`}
             onClick={() => setPlayKind('party')}
           >
-            <strong>Party</strong>
-            <span>{t.partyDesc}</span>
+            Party
           </button>
           <button
             type="button"
@@ -158,9 +156,9 @@ export default function BattleEntry({
             className={`battle-mode${playKind === 'bracket' ? ' battle-mode--on' : ''}`}
             onClick={() => setPlayKind('bracket')}
           >
-            <strong>Bracket</strong>
-            <span>{t.bracketDesc}</span>
+            Bracket
           </button>
+          <p className="battle-modes__note">{playKind === 'party' ? t.partyDesc : t.bracketDesc}</p>
         </div>
       )}
 
@@ -183,21 +181,29 @@ export default function BattleEntry({
         </div>
       )}
 
-      <div ref={actionMagnet} className="tb-fx-anchor">
-        <PixelFX effect="coin" scale={3} trigger={busy} className="tb-fx" />
+      <div>
         {mode === 'host' ? (
           <button
             className="battle-btn"
-            disabled={!nameOk || busy !== null}
-            onClick={() => void run('create')}
+            disabled={busy !== null}
+            onClick={() => {
+              // A greyed-out button on arrival read as broken. It stays live,
+              // and a missing name is answered by putting the cursor there.
+              if (!nameOk) nameRef.current?.focus();
+              else void run('create');
+            }}
           >
             {busy === 'create' ? t.creating : t.host}
           </button>
         ) : (
           <button
             className="battle-btn"
-            disabled={!nameOk || code.trim().length !== 5 || busy !== null}
-            onClick={() => void run('join')}
+            disabled={busy !== null}
+            onClick={() => {
+              if (!nameOk) nameRef.current?.focus();
+              else if (code.trim().length !== 5) codeRef.current?.focus();
+              else void run('join');
+            }}
           >
             {busy === 'join' ? t.joining : t.join}
           </button>

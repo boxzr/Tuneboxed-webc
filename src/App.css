@@ -52,14 +52,12 @@ html {
      page's lit arena as a grey smear with the orange lamp bleeding through it.
      Dark reads as deliberate over both the arena and the white content
      pages. */
-  background: rgba(10, 16, 32, 0.72);
-  -webkit-backdrop-filter: saturate(160%) blur(14px);
-  backdrop-filter: saturate(160%) blur(14px);
   z-index: 1000;
   /* Hairline rather than a shadow, so the bar reads as an edge and not a
      floating panel once content scrolls under it. */
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   transition: border-color var(--dur-control) var(--ease-standard);
+  background: var(--tb-canvas);
+  border-bottom: 1px solid var(--tb-hairline);
 }
 
 .nav-logo {
@@ -132,7 +130,9 @@ html {
 @media (min-width: 961px) and (max-width: 1440px) {
   .nav-menu {
     padding: 1.25rem 1.5rem;
-  }
+  background: var(--tb-canvas);
+  border-bottom: 1px solid var(--tb-hairline);
+}
 
   .nav-links {
     gap: 0.75rem;
@@ -159,9 +159,8 @@ html {
     border-color var(--dur-hover) var(--ease-standard);
 }
 
-.nav-link:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--primary-orange);
+.nav-link:hover {  background: none;
+  color: #ffffff;
 }
 
 /* Admin toggle. A button rather than an anchor because it navigates nowhere,
@@ -173,413 +172,12 @@ html {
   font-family: inherit;
 }
 
-/* ---------- Home ---------- */
-
-.home {
-  /* Nav clearance belongs to .home-arena now, so its dark background runs up
-     behind the fixed bar rather than starting below a white gap. */
-  padding-bottom: 72px;
-}
-
-/* ---------- The arena ----------
-   A dark, lit stage for the hero. The page padding that used to clear the
-   fixed nav moves in here so the dark runs all the way to the top of the
-   window instead of leaving a white band above it. */
-
-.home-arena {
-  position: relative;
-  isolation: isolate;
-  /* Bottom padding is much shorter than the top. The top is nav clearance;
-     the bottom only has to separate the hero from the next section, and the
-     larger value left a dark empty band under the form on a desktop. */
-  padding: clamp(120px, 14vh, 176px) 0 clamp(40px, 5vh, 68px);
-  overflow: hidden;
-  background: linear-gradient(180deg, #0a1020 0%, #141d33 52%, #0a1020 100%);
-}
-
-/* Two lamps over the ring, in the corner colours, plus a cold floor bounce.
-   Separate from the section so it can sit behind the content and be ignored
-   by screen readers. */
-.home-arena__lights {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(46% 40% at 68% 4%, rgba(253, 156, 7, 0.4), transparent 68%),
-    radial-gradient(40% 36% at 30% 0%, rgba(0, 159, 253, 0.3), transparent 70%),
-    radial-gradient(70% 46% at 50% 104%, rgba(0, 159, 253, 0.12), transparent 70%);
-}
-
-/* ---------- Split hero ----------
-   The form and a bout fighting itself, side by side. The ring is the reason
-   somebody picks this over the other song battle sites, so it earns half the
-   fold rather than sitting below it. */
-
-/* Scoped to .home to outrank the 560px `.home-hero` in battle.css, which is
-   imported after this file and otherwise wins on source order alone. */
-.home .home-hero--split {
-  display: grid;
-  /* The ring takes the larger share. It has to clear the 620px the fight card
-     needs before it stops dropping the round label and squeezing the song
-     titles, which a 1.05fr column on a 1320px page did not. */
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-  align-items: center;
-  gap: clamp(28px, 3.5vw, 64px);
-  max-width: 1480px;
-  margin: 0 auto;
-  padding: 0 clamp(20px, 4vw, 56px);
-  text-align: left;
-}
-
-/* The demo's chat column needs another 212px beside the 620px fight. */
-@media (min-width: 1280px) {
-  .home .home-hero--split {
-    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.6fr);
-  }
-}
-
-.home-pitch {
-  min-width: 0;
-}
-
-/* The hero type is centred by battle.css for the old single-column layout. */
-.home .home-hero--split .battle-hero-logo,
-.home .home-hero--split .battle-hero-title,
-.home .home-hero--split .battle-hero-sub {
-  margin-left: 0;
-  margin-right: 0;
-  text-align: left;
-}
-
-/* Brand line above the headline. The logo used to be a 112px block here,
-   which pushed the headline down the fold for no information. */
-.home-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  margin-bottom: 18px;
-  padding: 6px 14px 6px 8px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.06);
-  color: #fff;
-  font-size: 0.82rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-.home-kicker img {
-  height: 22px;
-  width: auto;
-}
-
-/* The headline, in the headline cut: a little wide, heavy, tracked tight and
-   set in mixed case. Width does the shouting, so it never needs capitals. */
-.home .home-hero--split .battle-hero-title {
-  font-family: var(--tb-font-headline);
-  font-stretch: var(--tb-display-stretch);
-  font-size: clamp(2.5rem, 4.4vw, 4.4rem);
-  font-weight: var(--tb-display-weight);
-  /* Room for the tails of g and y above the next line's ascenders. */
-  line-height: 1.04;
-  /* The one headline big enough to take tighter spacing than the token. */
-  letter-spacing: -0.035em;
-  color: #fff;
-  text-wrap: balance;
-}
-
-/* From 1280 the pitch column narrows to give the ring and its chat the room,
-   so the headline steps down with it and still sets in three lines. */
-@media (min-width: 1280px) {
-  .home .home-hero--split .battle-hero-title {
-    font-size: clamp(2.5rem, 3.8vw, 3.5rem);
-  }
-}
-
-/* On a narrow phone it scales with the screen for the same reason: three
-   lines, with the two orange words kept together on the last. */
-@media (max-width: 400px) {
-  .home .home-hero--split .battle-hero-title {
-    font-size: clamp(2rem, 10.2vw, 2.5rem);
-  }
-}
-
-/* The three words the whole page is about. */
-.home .home-hero--split .battle-hero-title em {
-  font-style: normal;
-  color: var(--tb-orange);
-  /* Enough glow to read as lit rather than simply coloured, which is what
-     stops the accent looking like a stray link. */
-  text-shadow: 0 0 32px rgba(253, 156, 7, 0.5);
-}
-
-.home-lede {
-  margin: 18px 0 0;
-  font-size: clamp(1.1rem, 1.7vw, 1.45rem);
-  font-weight: 700;
-  line-height: 1.35;
-  color: #fff;
-}
-
-.home .home-hero--split .battle-hero-sub {
-  max-width: 50ch;
-  margin-top: 12px;
-  color: rgba(255, 255, 255, 0.86);
-  opacity: 1;
-}
-
-.home-ring {
-  position: relative;
-  min-width: 0;
-}
-
-.home-ring__tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-  padding: 6px 14px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.07);
-  color: rgba(255, 255, 255, 0.85);
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-/* The on-air dot. Says "this is happening" without another line of copy. */
-.home-ring__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #ff4d4d;
-  box-shadow: 0 0 10px rgba(255, 77, 77, 0.9);
-  animation: home-onair 1.6s var(--ease-standard) infinite;
-}
-
-@keyframes home-onair {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.25;
-  }
-}
-
-/* Lifts the white fight card off the dark mat so it reads as the lit ring. */
-.home-ring .fight {
-  box-shadow:
-    0 30px 70px rgba(0, 0, 0, 0.55),
-    0 0 0 1px rgba(255, 255, 255, 0.08);
-}
-
-/* The live bout leans toward the cursor, with a soft light that follows it. */
-.home-ring__tilt {
-  position: relative;
-  transform-style: preserve-3d;
-  will-change: transform;
-}
-
-.home-ring__tilt::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
-  background: radial-gradient(
-    circle at var(--tilt-x, 50%) var(--tilt-y, 50%),
-    rgba(255, 255, 255, 0.12),
-    transparent 55%
-  );
-  transition: opacity 300ms ease;
-}
-
-.home-ring__tilt:hover::after {
-  opacity: 1;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .home-ring__dot {
-    animation: none;
-  }
-}
-
-/* One column below this, and the form comes first: a visitor on a phone is
-   there to join a room, not to watch a demo loop. */
-@media (max-width: 980px) {
-  .home .home-hero--split {
-    grid-template-columns: minmax(0, 1fr);
-    text-align: center;
-    max-width: 620px;
-  }
-
-  .home .home-hero--split .battle-hero-logo,
-  .home .home-hero--split .battle-hero-title,
-  .home .home-hero--split .battle-hero-sub {
-    margin-left: auto;
-    margin-right: auto;
-    text-align: center;
-  }
-
-  .home-ring__tag {
-    display: none;
-  }
-}
-
-/* ---------- Why a fight ---------- */
-
-.home-how {
-  max-width: 900px;
-  margin: clamp(64px, 9vh, 128px) auto 0;
-  padding: 0 clamp(20px, 4vw, 40px);
-}
-
-.home-how__title {
-  margin: 0;
-  font-family: var(--tb-font-headline);
-  font-stretch: var(--tb-display-stretch);
-  font-size: clamp(2rem, 4vw, 3.2rem);
-  font-weight: var(--tb-display-weight);
-  line-height: 1.02;
-  letter-spacing: var(--tb-display-tracking);
-  color: var(--tb-ink);
-}
-
-.home-how__sub {
-  max-width: 620px;
-  margin: 14px auto 0;
-  font-size: clamp(1rem, 1.6vw, 1.2rem);
-  line-height: 1.55;
-  color: var(--tb-ink-muted);
-}
-
-.home-points {
-  list-style: none;
-  margin: clamp(28px, 4vh, 48px) 0 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: clamp(14px, 2vw, 24px);
-  text-align: left;
-}
-
-.home-points li {
-  padding: clamp(18px, 2.2vw, 26px);
-  background: var(--tb-surface);
-  border: 1px solid var(--tb-border);
-  border-radius: var(--tb-r-card);
-  box-shadow: var(--tb-shadow-card);
-  font-size: 0.95rem;
-  line-height: 1.5;
-  color: var(--tb-ink-muted);
-}
-
-.home-points {
-  counter-reset: point;
-}
-
-/* Each point is numbered like a round card, in the technical face. */
-.home-points li::before {
-  counter-increment: point;
-  content: counter(point, decimal-leading-zero);
-  display: block;
-  margin-bottom: 14px;
-  font-family: var(--tb-font-mono);
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: var(--tb-orange);
-}
-
-.home-points strong {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 1.12rem;
-  font-weight: 750;
-  letter-spacing: -0.015em;
-  color: var(--tb-ink);
-}
-
-.home-how__cta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-  margin-top: clamp(28px, 4vh, 44px);
-}
-
-.home-streamers {
-  margin-top: clamp(20px, 3vh, 34px);
-  text-align: center;
-}
-
-.home-how__link {
-  color: var(--tb-ink-muted);
-  font-weight: 600;
-  text-decoration: none;
-  border-bottom: 1px solid var(--tb-border);
-  transition: color var(--dur-hover) var(--ease-standard);
-}
-
-.home-how__link:hover {
-  color: var(--tb-orange);
-}
-
-/* Three lines under the form rather than a section each. */
-.home-steps {
-  list-style: none;
-  margin: 40px auto 0;
-  padding: 0;
-  max-width: 420px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  text-align: left;
-}
-
-.home-steps li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 0.95rem;
-  line-height: 1.4;
-  opacity: 0.75;
-}
-
-.home-how .home-steps {
-  margin-top: clamp(28px, 4vh, 44px);
-}
-
-.home-step-num {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-size: 0.8rem;
-  font-weight: 800;
-  background: var(--primary-orange);
-  color: #fff;
-}
-
-@media (max-width: 600px) {
-  .home-arena {
-    padding-top: 104px;
-  }
-}
-
 @media (max-width: 768px) {
   .nav-menu {
     padding: 1rem 1.5rem;
-  }
+  background: var(--tb-canvas);
+  border-bottom: 1px solid var(--tb-hairline);
+}
 
   .nav-logo-image {
     height: 32px;
@@ -594,7 +192,9 @@ html {
 @media (max-width: 480px) {
   .nav-menu {
     padding: 0.9rem 1.2rem;
-  }
+  background: var(--tb-canvas);
+  border-bottom: 1px solid var(--tb-hairline);
+}
 
   .nav-logo-image {
     height: 30px;
@@ -612,16 +212,17 @@ html {
     padding-left: max(1.2rem, env(safe-area-inset-left));
     padding-right: max(1.2rem, env(safe-area-inset-right));
     padding-top: max(0.8rem, env(safe-area-inset-top));
-  }
+  background: var(--tb-canvas);
+  border-bottom: 1px solid var(--tb-hairline);
+}
 }
 
 /* Touch devices have no hover, and leaving the styles in means a tapped link
    keeps its hover paint until something else is touched. */
 @media (hover: none) {
-  .nav-link:hover {
-    background: none;
-    color: rgba(255, 255, 255, 0.82);
-  }
+  .nav-link:hover {  background: none;
+  color: #ffffff;
+}
 
   .nav-logo:hover .nav-logo-image {
     opacity: 1;

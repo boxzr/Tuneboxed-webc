@@ -1,12 +1,16 @@
-import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Suspense, lazy, useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import BattleEntry from '../battle/BattleEntry';
 import * as battle from '../lib/battleClient';
 import { isLocalPreview, liveRoomUrl } from '../lib/publicUrl';
 import type { BattleSession } from '../types/battle';
 import logo from '../assets/tuneboxed-battle-logo.png';
 import { useCopy } from '../i18n/LanguageContext';
+import { cornerLoadout, readLocalLoadout } from '../fight3d/loadout';
 import '../battle/battle.css';
+import '../styles/ring.css';
+
+const FightCanvas = lazy(() => import('../fight3d/FightCanvas'));
 
 /**
  * Standalone entry point for a stream battle. Viewers arrive here from a
@@ -58,19 +62,31 @@ export default function BattleHome() {
     };
   }, [code, navigate]);
 
+  // The boxer they built is already in the ring, waiting for somebody to fight.
+  const [mine] = useState(() => readLocalLoadout() ?? cornerLoadout('a', 'Ashley'));
+
   return (
-    <div className="battle">
-      <div className="battle-shell">
-        <img className="battle-logo" src={logo} alt="TuneBoxed" />
-        {checking ? (
-          <div className="battle-card">
-            <p className="battle-sub" style={{ margin: 0 }}>
-              {t.finding}
-            </p>
-          </div>
-        ) : (
-          <BattleEntry initialCode={code ?? ''} invited={Boolean(code)} />
-        )}
+    <div className="battle door">
+      <div className="door__side">
+        <Link to="/" className="door__logo">
+          <img src={logo} alt="TuneBoxed" />
+        </Link>
+        <div className="battle battle--embedded ring-form">
+          {checking ? (
+            <p className="battle-sub">{t.finding}</p>
+          ) : (
+            <BattleEntry initialCode={code ?? ''} invited={Boolean(code)} />
+          )}
+        </div>
+      </div>
+      <div className="door__ring fight__ring" aria-hidden="true">
+        <Suspense fallback={null}>
+          <FightCanvas
+            mode="bout"
+            a={{ name: '', loadout: mine, pose: 'idle' }}
+            b={{ name: '', loadout: cornerLoadout('b', 'Marcus'), pose: 'idle' }}
+          />
+        </Suspense>
       </div>
     </div>
   );

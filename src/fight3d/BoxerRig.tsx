@@ -1,15 +1,32 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { CLOTH_HEX, HAIR_HEX, SKIN_HEX, hexOf, type FighterLoadout } from './loadout';
 import { isKnockdown, type BoxerPose } from './punchDirector';
 import { GAIT, type WalkStyle } from './walkStyles';
 import { ANKLE, HIP, blankFrame, danceFrame, type Dance } from './dances';
 import { SHIN, THIGH, solveLeg } from './legIK';
-import { studioEnv, withRim } from './studio';
+import { FootShadow } from './FootShadow';
+import { ink, inkLines } from './toon';
 import {
-  COMBO_SEG,
+  FORE,
+  GLOVE_R,
+  HEAD,
+  HEAD_R,
+  RANGE,
+  SHOULDER_X,
+  SPINE,
+  TORSO_Y,
+  UPPER,
+  bodyScale,
+  timeScale,
+  type Stage,
+} from './fighterBody';
+import {
+  FLOORED_S,
+  KIP_UP_S,
   comboMove,
+  contactAt,
   hitReaction,
   idleMotion,
   knockdownMotion,
@@ -20,78 +37,22 @@ import {
   type MotionPunch,
 } from './motion';
 
-/** Root-local height of the torso group. */
-const TORSO_Y = 0.74;
-/** Torso-local head center and radius. */
-const HEAD: [number, number, number] = [0, 0.4, 0.02];
-const HEAD_R = 0.27;
-const UPPER = 0.22;
-/** Elbow to glove center. */
-const FORE = 0.28;
-const GLOVE_R = 0.12;
+/** The face and note are modelled on a 0.27 head. */
+const HEAD_FIT = HEAD_R / 0.27;
 /** Width of the trunks' side stripe, as an angle round the waist. */
-const STRIPE_ARC = 0.44;
-/**
- * Closest two boxers' roots may come on a step-in: both heads (the widest
- * part, a heavyweight's included) plus the forward lean of a body shot.
- */
-const BODY_GAP = 0.74;
-/**
- * Head yaw toward the TV camera so faces read in profile. Only the head:
- * turning the body put the other boxer out of arm's reach.
- */
-const FACE_CHEAT = 0.5;
-
-export function bodyScale(loadout: FighterLoadout) {
-  if (loadout.body === 'heavy') return { x: 1.14, y: 0.96, z: 1.12 };
-  if (loadout.body === 'light') return { x: 0.9, y: 1.04, z: 0.9 };
-  return { x: 1, y: 1, z: 1 };
-}
-
-/** World height of the head center, so the other corner knows where to aim. */
-export function headWorldY(loadout: FighterLoadout): number {
-  return (TORSO_Y + HEAD[1]) * bodyScale(loadout).y;
-}
-
-/** A lighter cut of a paint, for the light that wraps its edge. */
-function tint(hex: string, k: number) {
-  return `#${new THREE.Color(hex).lerp(new THREE.Color('#ffffff'), k).getHexString()}`;
-}
-
-/**
- * Soft-touch vinyl, like a designer toy: the paint stays its own colour and
- * takes one broad highlight. The earlier lacquer (heavy clearcoat, white
- * sheen, a cream rim) put a milky film over every surface, so a blue boxer
- * came out powder blue and looked hollow under the ring lights. The rim is
- * now a lighter cut of the paint itself, which outlines the figure without
- * bleaching it.
- */
-function gloss(color: string, opts?: { rough?: number; coat?: number; rim?: number }) {
-  return withRim(
-    new THREE.MeshPhysicalMaterial({
-      color,
-      roughness: opts?.rough ?? 0.46,
-      metalness: 0,
-      clearcoat: opts?.coat ?? 0.3,
-      clearcoatRoughness: 0.34,
-    }),
-    tint(color, 0.45),
-    opts?.rim ?? 0.2
-  );
-}
-
-function matte(color: string, rough = 0.6) {
-  return withRim(new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0 }), tint(color, 0.4), 0.1);
-}
-
-function metal(color: string) {
-  return new THREE.MeshStandardMaterial({ color, roughness: 0.22, metalness: 0.95 });
-}
+const STRIPE_ARC = 0.5;
+/** How far the chest is turned side-on in the fighting stance. */
+const BLADE = 0.62;
+/** Head yaw toward the TV camera so faces read in profile. */
+const FACE_CHEAT = 0.55;
 
 /** A darker, richer version of a paint, for trim that has to read against it. */
 function shade(hex: string, k: number) {
   return `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
 }
+
+/** Frame-rate independent follow: same motion at 30, 60 and 144 fps. */
+const damp = (from: number, to: number, rate: number, dt: number) => to + (from - to) * Math.exp(-rate * dt);
 
 function asPunch(pose: BoxerPose): MotionPunch | null {
   if (
@@ -123,6 +84,14 @@ const _tmp = new THREE.Vector3();
 const _ankle = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
 const _rootInv = new THREE.Matrix4();
+const _q = new THREE.Quaternion();
+const _home = new THREE.Vector3();
+const _land = new THREE.Vector3();
+const _load = new THREE.Vector3();
+const _bend = new THREE.Vector3();
+const _through = new THREE.Vector3();
+/** Too small to carry an ink line. */
+const NO_LINE = { noLine: true };
 const { x: HIP_X, y: HIP_Y } = HIP;
 const { x: ANKLE_X, y: ANKLE_Y } = ANKLE;
 
@@ -262,15 +231,18 @@ type ArmSet = {
   side: THREE.Vector3;
   target: THREE.Vector3;
   smooth: THREE.Vector3;
+  /** Where the glove was when it landed. */
+  stuck: THREE.Vector3;
 };
 
 function makeArm(s: 1 | -1): ArmSet {
   return {
-    shoulder: V(0.19 * s, 0.13, 0),
-    pole: V(0.75 * s, -1, -0.25),
+    shoulder: V(SHOULDER_X * s, 0.13, 0),
+    pole: V(0.5 * s, -1, -0.25),
     side: V(s, 0, 0),
     target: V(0.13 * s, 0.3, 0.32),
     smooth: V(0.13 * s, 0.3, 0.32),
+    stuck: V(0, 0, 0),
   };
 }
 
@@ -280,31 +252,31 @@ function makeArm(s: 1 | -1): ArmSet {
  */
 function Glove({ s, glove, cuff }: { s: 1 | -1; glove: THREE.Material; cuff: THREE.Material }) {
   return (
-    <group position={[0, -FORE, 0]}>
-      <mesh position={[0, 0.135, 0]} material={cuff} castShadow>
+    <group position={[0, -FORE, 0]} scale={GLOVE_R / 0.12}>
+      <mesh position={[0, 0.135, 0]} material={cuff}>
         <cylinderGeometry args={[0.074, 0.07, 0.07, 18]} />
       </mesh>
-      <mesh position={[0, 0.08, 0]} material={glove} castShadow>
+      <mesh position={[0, 0.08, 0]} material={glove}>
         <cylinderGeometry args={[0.084, 0.076, 0.06, 18]} />
       </mesh>
-      <mesh position={[0, 0.085, -0.081 * s]} material={cuff}>
+      <mesh position={[0, 0.085, -0.081 * s]} material={cuff} userData={NO_LINE}>
         <boxGeometry args={[0.03, 0.07, 0.012]} />
       </mesh>
-      <mesh position={[0, -0.005, 0.012 * s]} scale={[0.96, 1.08, 1]} material={glove} castShadow>
-        <sphereGeometry args={[GLOVE_R, 36, 26]} />
+      <mesh position={[0, -0.005, 0.012 * s]} scale={[0.96, 1.08, 1]} material={glove}>
+        <sphereGeometry args={[0.12, 28, 20]} />
       </mesh>
-      <mesh position={[0, -0.07, -0.022 * s]} scale={[0.98, 0.82, 1.02]} material={glove} castShadow>
+      <mesh position={[0, -0.07, -0.022 * s]} scale={[0.98, 0.82, 1.02]} material={glove}>
         <sphereGeometry args={[0.104, 36, 26]} />
       </mesh>
-      <mesh position={[-0.078, -0.012, -0.05 * s]} rotation={[0.35 * s, 0, -0.32]} material={glove} castShadow>
+      <mesh position={[-0.078, -0.012, -0.05 * s]} rotation={[0.35 * s, 0, -0.32]} material={glove}>
         <capsuleGeometry args={[0.04, 0.075, 8, 14]} />
       </mesh>
       {[0.03, 0.0, -0.03].map((y) => (
-        <mesh key={y} position={[0, y, 0.124 * s]} rotation={[0, 0, 0]} material={cuff}>
+        <mesh key={y} position={[0, y, 0.124 * s]} rotation={[0, 0, 0]} material={cuff} userData={NO_LINE}>
           <boxGeometry args={[0.06, 0.008, 0.01]} />
         </mesh>
       ))}
-      <mesh position={[0, 0.0, 0.122 * s]} material={cuff}>
+      <mesh position={[0, 0.0, 0.122 * s]} material={cuff} userData={NO_LINE}>
         <boxGeometry args={[0.008, 0.075, 0.008]} />
       </mesh>
     </group>
@@ -317,13 +289,13 @@ function NoteFlag({ style, mat }: { style: FighterLoadout['hair']; mat: THREE.Ma
   const flagLen = style === 'long' ? 0.34 : style === 'fade' ? 0.2 : 0.27;
   const flags = style === 'afro' ? 2 : 1;
   return (
-    <group position={[0.11, 0.17, -0.06]}>
-      <mesh position={[0, stem / 2, 0]} material={mat} castShadow>
+    <group position={[0.1, 0.19, -0.06]} scale={1.2}>
+      <mesh position={[0, stem / 2, 0]} material={mat}>
         <capsuleGeometry args={[0.045, stem, 6, 12]} />
       </mesh>
       {Array.from({ length: flags }, (_, i) => (
         <group key={i} position={[0, stem - i * 0.13, 0]} rotation={[-0.45, 0, 0]}>
-          <mesh position={[0, 0, -flagLen / 2]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, 0.55]} material={mat} castShadow>
+          <mesh position={[0, 0, -flagLen / 2]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, 0.55]} material={mat}>
             <capsuleGeometry args={[0.06, flagLen, 6, 12]} />
           </mesh>
         </group>
@@ -339,18 +311,18 @@ function NoteFlag({ style, mat }: { style: FighterLoadout['hair']; mat: THREE.Ma
 function BootShaft({ shoe, sole, stripe }: { shoe: THREE.Material; sole: THREE.Material; stripe: THREE.Material }) {
   return (
     <group position={[0, 0, 0.005]}>
-      <mesh position={[0, 0.1, 0]} material={shoe} castShadow>
+      <mesh position={[0, 0.1, 0]} material={shoe}>
         <cylinderGeometry args={[0.07, 0.074, 0.15, 20]} />
       </mesh>
       {/* Fills the ankle as the shaft and the flat foot angle apart. */}
-      <mesh position={[0, 0.03, 0.01]} scale={[1, 0.9, 1.05]} material={shoe} castShadow>
+      <mesh position={[0, 0.03, 0.01]} scale={[1, 0.9, 1.05]} material={shoe}>
         <sphereGeometry args={[0.074, 18, 14]} />
       </mesh>
-      <mesh position={[0, 0.182, 0]} material={sole}>
+      <mesh position={[0, 0.182, 0]} material={sole} userData={NO_LINE}>
         <torusGeometry args={[0.068, 0.012, 8, 24]} />
       </mesh>
       {[0.05, 0.085, 0.12].map((y) => (
-        <mesh key={y} position={[0, y, 0.071]} material={stripe}>
+        <mesh key={y} position={[0, y, 0.071]} material={stripe} userData={NO_LINE}>
           <boxGeometry args={[0.07, 0.008, 0.008]} />
         </mesh>
       ))}
@@ -362,26 +334,32 @@ function BootShaft({ shoe, sole, stripe }: { shoe: THREE.Material; sole: THREE.M
 function Sneaker({ shoe, sole, stripe }: { shoe: THREE.Material; sole: THREE.Material; stripe: THREE.Material }) {
   return (
     <group position={[0, 0, 0.04]}>
-      <mesh position={[0, 0.02, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, 0.78]} material={shoe} castShadow>
+      <mesh position={[0, 0.02, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, 0.78]} material={shoe}>
         <capsuleGeometry args={[0.075, 0.13, 10, 18]} />
       </mesh>
-      <mesh position={[0, -0.035, 0.005]} rotation={[Math.PI / 2, 0, 0]} scale={[1.08, 1, 0.3]} material={sole} castShadow>
+      <mesh position={[0, -0.035, 0.005]} rotation={[Math.PI / 2, 0, 0]} scale={[1.08, 1, 0.3]} material={sole}>
         <capsuleGeometry args={[0.078, 0.14, 6, 14]} />
       </mesh>
-      <mesh position={[0.07, 0.02, -0.01]} rotation={[0, 0, 0.1]} material={stripe}>
+      <mesh position={[0.07, 0.02, -0.01]} rotation={[0, 0, 0.1]} material={stripe} userData={NO_LINE}>
         <boxGeometry args={[0.012, 0.03, 0.12]} />
       </mesh>
-      <mesh position={[-0.07, 0.02, -0.01]} rotation={[0, 0, -0.1]} material={stripe}>
+      <mesh position={[-0.07, 0.02, -0.01]} rotation={[0, 0, -0.1]} material={stripe} userData={NO_LINE}>
         <boxGeometry args={[0.012, 0.03, 0.12]} />
       </mesh>
     </group>
   );
 }
 
+/** What the body is doing after a big shot, whatever pose the director asks for. */
+type Flight = 'none' | 'air' | 'floor' | 'rise';
+
 /**
- * TuneBoxed mascot boxer. Note head, glossy body, laced gloves, sneakers.
- * Arms are two-bone IK: in a bout each punch is aimed at `foe` (the other
- * head's world position), so a landed punch lands on the face.
+ * TuneBoxed boxer: note head, long limbs, flat paint with an ink line.
+ *
+ * Fights like a 2D fighting game. The stance is side-on, feet are planted and
+ * step, and a punch runs from the back foot through the hips and shoulder into
+ * the glove. Arms are two-bone IK aimed at the other boxer's live position on
+ * `stage`, so what lands on screen is what landed.
  */
 export default function BoxerRig({
   loadout,
@@ -390,10 +368,10 @@ export default function BoxerRig({
   faceCamera = false,
   beat = 0,
   hits = 3,
-  hitBy,
-  hitDelay = 0,
   hitTimes,
-  foe,
+  stage,
+  corner = 'a',
+  finisher = false,
   wear = 0,
   walkStyle = 'swagger',
   dance = null,
@@ -404,15 +382,15 @@ export default function BoxerRig({
   beat?: number;
   facing: 1 | -1;
   faceCamera?: boolean;
-  hitBy?: MotionPunch;
-  /** Seconds until the other corner's glove arrives. Reaction waits for it. */
-  hitDelay?: number;
   /** Punches in this boxer's combo, when the pose is `combo`. */
   hits?: number;
-  /** Every glove arrival, for a combo coming in. Overrides `hitBy`/`hitDelay`. */
+  /** Every glove arrival coming in, in seconds from the start of the exchange. */
   hitTimes?: { at: number; kind: MotionPunch }[];
-  /** World position of the other boxer's head center. */
-  foe?: [number, number, number];
+  /** Shared positions of both boxers, in a bout. */
+  stage?: Stage;
+  corner?: 'a' | 'b';
+  /** A knockout: the winner throws one last uppercut before celebrating. */
+  finisher?: boolean;
   wear?: number;
   /** How they carry themselves on the walkout. */
   walkStyle?: WalkStyle;
@@ -434,17 +412,35 @@ export default function BoxerRig({
   const shinR = useRef<THREE.Group>(null);
   const footL = useRef<THREE.Group>(null);
   const footR = useRef<THREE.Group>(null);
-  const legAngles = useMemo(() => ({ splay: 0, pitch: 0, knee: 0, reached: true }), []);
   const mouth = useRef<THREE.Group>(null);
   const eyes = useRef<THREE.Group>(null);
+  const legAngles = useMemo(() => ({ splay: 0, pitch: 0, knee: 0, reached: true }), []);
   const poseAt = useRef(-1);
   const lastPose = useRef<BoxerPose>(pose);
   const lastBeat = useRef(beat);
   const lastDance = useRef(dance);
   const moves = useMemo(blankFrame, []);
   const landedHits = useRef(0);
-  const spring = useRef({ z: 0, y: 0, vz: 0, vy: 0 });
+  /** Whether the knockout still needs its last punch. */
+  const swinging = useRef(finisher);
   const arms = useMemo(() => ({ l: makeArm(-1), r: makeArm(1) }), []);
+  /** Everything that carries over from one frame to the next. */
+  const st = useRef({
+    /** Ground given up (-) or taken (+), and height off the canvas. */
+    z: 0,
+    vz: 0,
+    y: 0,
+    vy: 0,
+    flight: 'none' as Flight,
+    flightAt: 0,
+    tilt: 0,
+    /** When the last shot landed on them, and which. */
+    hitAt: -9,
+    hit: null as MotionPunch | null,
+    /** Feet, along the line between the corners. */
+    footL: 0,
+    footR: 0,
+  });
 
   const body = hexOf(SKIN_HEX, loadout.skin);
   const flag = loadout.hair === 'none' ? body : hexOf(HAIR_HEX, loadout.hairColor);
@@ -452,49 +448,46 @@ export default function BoxerRig({
   const gloves = hexOf(CLOTH_HEX, loadout.gloves);
   const shoes = hexOf(CLOTH_HEX, loadout.boots);
   const scale = bodyScale(loadout);
+  const heavy = loadout.body === 'heavy';
 
   const mats = useMemo(
     () => ({
-      body: gloss(body),
-      flag: gloss(flag),
-      // Satin cloth: no coat, so trunks read as fabric next to the vinyl body.
-      trunks: Object.assign(gloss(trunks, { rough: 0.62, coat: 0, rim: 0.12 }), { side: THREE.DoubleSide }),
-      // Leather: the one properly shiny thing on the figure.
-      gloves: gloss(gloves, { rough: 0.3, coat: 0.6, rim: 0.16 }),
-      cuff: matte('#f4f1ea', 0.75),
-      shoe: gloss(shoes, { rough: 0.4, coat: 0.3, rim: 0.12 }),
-      sole: matte('#f1f1ee', 0.5),
-      stripe: matte('#ffffff', 0.5),
-      band: Object.assign(gloss(shade(trunks, 0.6), { rough: 0.5, coat: 0.1, rim: 0.1 }), { side: THREE.DoubleSide }),
-      gold: metal('#e2b443'),
-      lid: gloss(shade(body, 0.82)),
-      guard: gloss(trunks, { rough: 0.3, coat: 0.6 }),
-      wrap: Object.assign(matte('#f8fafc', 0.82), { side: THREE.DoubleSide }),
-      eyeWhite: gloss('#ffffff', { rough: 0.2, coat: 0.8, rim: 0 }),
-      ink: matte('#0f0d14', 0.5),
-      mouth: matte('#4a0d16', 0.6),
-      teeth: gloss('#ffffff', { rough: 0.25, coat: 0.6, rim: 0 }),
-      bruise: matte('#5b2436', 0.8),
+      body: ink(body),
+      flag: ink(flag),
+      trunks: ink(trunks, { double: true }),
+      gloves: ink(gloves, { shine: true }),
+      cuff: ink('#f4f1ea'),
+      shoe: ink(shoes),
+      sole: ink('#f1f1ee'),
+      stripe: ink('#ffffff'),
+      lid: ink(shade(body, 0.8)),
+      guard: ink(trunks),
+      wrap: ink('#f8fafc', { double: true }),
+      eyeWhite: ink('#ffffff', { shade: 0.88 }),
+      ink: ink('#0f0d14'),
+      mouth: ink('#4a0d16'),
+      teeth: ink('#ffffff'),
+      bruise: ink('#7a2b4a'),
     }),
     [body, flag, trunks, gloves, shoes]
   );
+  useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
 
-  const { gl } = useThree();
   useEffect(() => {
-    const env = studioEnv(gl);
-    const list = Object.values(mats) as THREE.MeshStandardMaterial[];
-    for (const m of list) {
-      m.envMap = env;
-      // Enough reflection to model the form; more and the paint goes chalky.
-      m.envMapIntensity = m.metalness > 0.5 ? 1.2 : 0.22;
-      m.needsUpdate = true;
-    }
-    return () => list.forEach((m) => m.dispose());
-  }, [gl, mats]);
+    if (root.current) return inkLines(root.current);
+    // Parts are rebuilt when these change, so their outlines are too.
+  }, [loadout.body, loadout.hair]);
 
-  useFrame(({ clock }, dt) => {
-    const step = Math.min(0.05, Math.max(0.001, dt || 0.016));
+  useFrame(({ clock }, delta) => {
+    if (!root.current || !torso.current || !head.current) return;
+    if (!upL.current || !upR.current || !foreL.current || !foreR.current) return;
     const t = clock.elapsedTime;
+    const step = Math.min(0.05, Math.max(0.0005, delta || 0.016));
+    // Hit-stop slows the clock, and with it everything that travels. The pose
+    // itself finishes arriving during the freeze, so the frame that is held is
+    // a straight arm and a snapped-back head, not two people nearly there.
+    const fall = step * timeScale(clock);
+    const s = st.current;
     if (poseAt.current < 0) poseAt.current = t;
     if (lastPose.current !== pose || lastBeat.current !== beat || lastDance.current !== dance) {
       lastPose.current = pose;
@@ -502,65 +495,167 @@ export default function BoxerRig({
       lastDance.current = dance;
       poseAt.current = t;
       landedHits.current = 0;
-      if (isKnockdown(pose)) {
-        if (pose === 'downSpin') {
-          spring.current.vz = -0.7;
-          spring.current.vy = 3.1;
-        } else if (pose === 'downFlat') {
-          spring.current.vz = -2.3;
-          spring.current.vy = 1.3;
-        } else if (pose === 'downSit') {
-          spring.current.vz = -0.35;
-          spring.current.vy = 0.7;
-        } else {
-          spring.current.vz = -1.4;
-          spring.current.vy = 2.4;
+      // Throwing from the floor is not a thing: they are up.
+      if (pose !== 'idle' && pose !== 'hurt' && !isKnockdown(pose)) {
+        s.flight = 'none';
+        s.tilt = s.y = 0;
+      }
+      // Decided while they were already on the canvas: they stay there.
+      if (isKnockdown(pose) && s.flight !== 'none') {
+        landedHits.current = 1;
+        // Halfway back to their feet is not up: the legs go and they fall again.
+        if (s.flight === 'rise') {
+          s.flight = 'air';
+          s.vy = s.vz = 0;
         }
       }
+      swinging.current = finisher && !stage?.[corner === 'a' ? 'b' : 'a'].down;
     }
     const age = t - poseAt.current;
-    const falling = isKnockdown(pose);
-    const km = falling ? knockdownMotion(age, pose) : null;
     const wt = weightOf(loadout.body);
+
+    // ----- What they are throwing -----
+    const ending = pose === 'won' && swinging.current && age * wt.speed < 0.95;
     const combo = pose === 'combo' ? comboMove(age * wt.speed, hits) : null;
-    const punch = combo ? combo.kind : asPunch(pose);
+    const punch: MotionPunch | null = ending ? 'uppercut' : combo ? combo.kind : asPunch(pose);
     const pAge = combo ? combo.age : age * wt.speed;
-    const move: BoxerPose = punch ?? pose;
     const out = punch ? punchOut(pAge, punch) : 0;
     const phase = punch ? punchPhaseAt(pAge, punch) : 'done';
-    const ext = Math.max(0, out);
-    const wind = Math.max(0, -out / 0.38);
+    const ext = phase === 'done' ? 0 : Math.max(0, Math.min(1, out));
+    const wind = phase === 'done' ? 0 : Math.max(0, -out / 0.38);
+    /** 0 at the top of the load-up, 1 at contact. */
+    const drive = Math.max(0, Math.min(1, (out + 0.38) / 1.38));
+    // A flurry is one long clip: which hand is out, and how far.
+    const rattle = punch === 'flurry' && phase === 'hold' ? Math.sin(pAge * 24) : 0;
 
-    const schedule = hitTimes ?? [{ at: hitDelay, kind: hitBy ?? 'jab' }];
+    // ----- What lands on them -----
+    const ko = isKnockdown(pose);
+    const incoming = pose === 'hurt' ? hitTimes : undefined;
     let arrived = 0;
-    if (pose === 'hurt') while (arrived < schedule.length && age >= schedule[arrived].at) arrived++;
-    const struck = arrived > 0;
-    while (landedHits.current < arrived) {
+    if (incoming) while (arrived < incoming.length && age >= incoming[arrived].at) arrived++;
+    while (incoming && landedHits.current < arrived) {
       const i = landedHits.current++;
-      const r = hitReaction(schedule[i].kind);
-      const last = i === schedule.length - 1;
-      // A combo pins them in range until the last shot, which sends them.
-      const boost = schedule.length > 1 ? (last ? 1.5 : 0.45) : 1;
-      spring.current.vz = -2.4 * wt.knock * r.knock * boost;
-      spring.current.vy = 2.2 * wt.knock * r.lift * boost;
+      const kind = incoming[i].kind;
+      s.hitAt = t;
+      s.hit = kind;
+      if (kind === 'uppercut') {
+        s.flight = 'air';
+        s.flightAt = t;
+        s.vy = 3.6 * (0.85 + wt.knock * 0.15);
+        s.vz = -1.15 * wt.knock;
+      } else {
+        // A string pins them in range until the shot that sends them.
+        const last = i === incoming.length - 1;
+        s.vz = -(last ? 3.1 : 1.1) * wt.knock * (0.4 + hitReaction(kind).knock);
+      }
     }
-    const lastHit = struck ? schedule[arrived - 1].kind : null;
-    const hr = lastHit ? hitReaction(lastHit) : null;
-    const idle =
-      pose === 'idle' || pose === 'lost' || (pose === 'hurt' && !struck)
-        ? idleMotion(t, wt.bounce)
-        : { y: 0, x: 0, weave: 0 };
+    if (ko && landedHits.current === 0 && age >= (hitTimes?.[0]?.at ?? contactAt('uppercut'))) {
+      landedHits.current = 1;
+      s.hitAt = s.flightAt = t;
+      s.hit = 'uppercut';
+      s.flight = 'air';
+      s.vy = 4.4;
+      s.vz = -1.7;
+    }
+
+    // ----- Off their feet -----
+    if (s.flight === 'air') {
+      s.vy -= 10.5 * fall;
+      s.y += s.vy * fall;
+      s.z += s.vz * fall;
+      s.tilt = damp(s.tilt, -1.52, ko ? 4.5 : 6, fall);
+      if (s.y <= 0 && s.vy < 0) {
+        s.y = 0;
+        s.vz *= 0.5;
+        if (s.vy < -1.6) s.vy *= -0.32;
+        else {
+          s.flight = 'floor';
+          s.flightAt = t;
+          s.vy = 0;
+        }
+      }
+    } else if (s.flight === 'floor') {
+      s.tilt = damp(s.tilt, -1.52, 14, fall);
+      s.vz = damp(s.vz, 0, 7, fall);
+      s.z += s.vz * fall;
+      if (!ko && t - s.flightAt > FLOORED_S) {
+        s.flight = 'rise';
+        s.flightAt = t;
+      }
+    } else if (s.flight === 'rise') {
+      const u = Math.min(1, (t - s.flightAt) / KIP_UP_S);
+      s.tilt = -1.52 * (1 - u * u * (3 - 2 * u));
+      s.y = Math.sin(u * Math.PI) * 0.16;
+      if (u >= 1) {
+        s.flight = 'none';
+        s.y = s.tilt = 0;
+      }
+    } else {
+      s.vz = damp(s.vz, 0, 6.5, fall);
+      s.z += s.vz * fall;
+    }
+    const flying = s.flight !== 'none';
+    // The fall itself differs from knockout to knockout.
+    const km = ko && flying ? knockdownMotion(Math.max(0, t - s.hitAt), pose) : null;
+
+    const since = t - s.hitAt;
+    const rocked = since < 0.7 && !flying && s.hit ? Math.exp(-since * 6) : 0;
+    const hr = rocked > 0.02 && s.hit ? hitReaction(s.hit) : null;
+
+    const idle = idleMotion(t + (facing > 0 ? 0 : 1.7), wt.bounce);
     const walking = pose === 'walk';
-    const celebrating = pose === 'won' && dance != null;
+    const celebrating = pose === 'won' && dance != null && !ending;
     const dancing = (pose === 'taunt' || celebrating) && dance ? danceFrame(dance, age, moves) : null;
     // In the ring they stand side-on to the camera; a victory dance turns to face it.
     const toCrowd = celebrating && !faceCamera ? -facing * (Math.PI / 2) : 0;
     const posing = pose === 'taunt' && !dancing;
+    const won = pose === 'won' && !ending && !dancing;
+    const lost = pose === 'lost';
+    /** Up on the toes with the hands in front of the chin. */
+    const fighting = !walking && !posing && !dancing && !won && !lost;
     const gait = GAIT[walkStyle];
     const stride = walking ? Math.sin(t * gait.cadence) : 0;
     const spin = walkStyle === 'showboat' && (walking || posing) ? showboatSpin(t) : 0;
     const shadow = walkStyle === 'shadowbox' && (walking || posing) ? shadowPunch(t, posing) : null;
-    const shimmy = walkStyle === 'showboat' && (walking || posing) ? Math.sin(t * 2.7) * 0.06 : 0;
+
+    // ----- Footwork along the line between the corners -----
+    const r = root.current;
+    const me = stage?.[corner];
+    const foe = stage?.[corner === 'a' ? 'b' : 'a'];
+    const unit = scale.z;
+    let homeX = 0;
+    if (stage && r.parent) {
+      r.parent.getWorldPosition(_tmp);
+      homeX = _tmp.x;
+    }
+    if (punch && phase !== 'done' && !flying) {
+      // Close exactly the distance there is, and stay in their face afterwards.
+      if (foe && phase !== 'rec') {
+        const gap = Math.max(0, Math.abs(foe.x - homeX) - RANGE[punch]) / unit;
+        const chasing = combo !== null && combo.index > 0;
+        s.z = damp(s.z, gap * (chasing ? 1 : stepIn(pAge, punch)), chasing ? 24 : 60, step);
+      }
+      s.vz = 0;
+    } else if (!flying && Math.abs(s.vz) < 0.5) {
+      const sway = fighting && stage ? Math.sin(t * 1.35 + (facing > 0 ? 0 : 2.2)) * 0.11 : 0;
+      s.z = damp(s.z, sway, 3, step);
+    }
+    // The ropes.
+    if (stage) s.z = Math.max((-2.05 + Math.abs(homeX)) / unit, s.z);
+
+    const crouch =
+      !fighting || flying
+        ? 0
+        : punch === 'uppercut'
+          ? -0.18 * wind + 0.06 * ext
+          : punch === 'body'
+            ? -0.2 * Math.max(wind, ext)
+            : punch
+              ? -0.05 - 0.03 * ext
+              : hr && s.hit === 'body'
+                ? -0.12 * rocked
+                : -0.05 + idle.y * 0.45;
+    const hop = won ? Math.abs(Math.sin(t * 8)) * 0.1 : 0;
     const poseHop = !posing
       ? 0
       : walkStyle === 'hype'
@@ -570,261 +665,250 @@ export default function BoxerRig({
           : walkStyle === 'stomp'
             ? 0
             : Math.abs(Math.sin(t * 4)) * 0.03;
+    const shimmy = walkStyle === 'showboat' && (walking || posing) ? Math.sin(t * 2.7) * 0.06 : 0;
 
-    if (root.current) {
-      const s = spring.current;
-      if (struck || falling) {
-        s.vy -= 12 * step;
-        s.vz *= Math.pow(0.05, step);
-        s.z += s.vz * step;
-        const floor = falling ? 0.04 : 0;
-        s.y = Math.max(floor, s.y + s.vy * step);
-        if (s.y <= floor && s.vy < 0) {
-          s.y = floor;
-          s.vy *= falling ? -0.4 : -0.12;
-        }
-      } else {
-        s.z = THREE.MathUtils.lerp(s.z, 0, 0.22);
-        s.y = THREE.MathUtils.lerp(s.y, 0, 0.22);
-        s.vz = 0;
-        s.vy = 0;
-      }
-      const comboEnd = hits * COMBO_SEG;
-      const press =
-        pose === 'combo'
-          ? Math.min(1, age * wt.speed * 6) * THREE.MathUtils.clamp((comboEnd + 0.3 - age * wt.speed) / 0.3, 0, 1)
-          : 0;
-      const advance =
-        pose === 'combo' ? press * 0.34 * wt.lunge * 1.2 : punch ? stepIn(pAge, punch) * wt.lunge * 1.2 : 0;
-      let room = Infinity;
-      if (foe && root.current.parent) {
-        root.current.parent.getWorldPosition(_tmp);
-        room = Math.hypot(foe[0] - _tmp.x, foe[2] - _tmp.z) - BODY_GAP;
-      }
-      const lunge = Math.min(advance, Math.max(0, room));
-      const hop = pose === 'won' ? Math.abs(Math.sin(t * 8)) * 0.1 : poseHop;
+    r.position.z = s.z;
+    if (dancing) {
+      r.position.y = dancing.y;
+      r.position.x = damp(r.position.x, dancing.x, 26, step);
+      r.rotation.x = damp(r.rotation.x, 0, 12, step);
+      r.rotation.y = damp(r.rotation.y, dancing.turn + toCrowd, celebrating ? 8 : 30, step);
+      r.rotation.z = damp(r.rotation.z, dancing.roll, 30, step);
+    } else if (flying) {
+      // Turns about the hips rather than the soles, and lands on its back.
+      const lie = Math.sin(-s.tilt);
+      r.position.y = s.y / scale.y + 0.11 * lie + (s.flight === 'air' ? 0.3 * lie * Math.min(1, s.y * 2) : 0);
+      r.position.z = s.z + 0.5 * lie;
+      r.position.x = damp(r.position.x, 0, 8, step);
+      r.rotation.x = s.tilt;
+      r.rotation.y = km ? km.spin : damp(r.rotation.y, 0, 10, step);
+      r.rotation.z = damp(r.rotation.z, km ? facing * km.roll * 0.35 : 0, 10, step);
+    } else {
       const walkBob = walking ? Math.abs(stride) * (gait.bob + gait.hop) : 0;
-      root.current.position.y = km ? km.y : Math.max(0, idle.y) * 0.55 + s.y + hop + walkBob;
-      root.current.position.z = lunge + s.z;
-      root.current.position.x = pose === 'idle' ? idle.x * 0.6 : THREE.MathUtils.lerp(root.current.position.x, shimmy, 0.25);
-      root.current.rotation.z = THREE.MathUtils.lerp(
-        root.current.rotation.z,
-        km ? facing * km.roll : hr
-            ? facing * -0.12 * hr.twist
-            : walking
-              ? stride * gait.roll
-              : posing && walkStyle === 'showboat'
-                ? Math.sin(t * 5.4) * 0.1
-                : idle.weave * 0.12,
-        0.18
+      r.position.y = damp(r.position.y, crouch + hop + poseHop + walkBob, punch ? 60 : 22, step);
+      r.position.x = damp(r.position.x, shimmy, 14, step);
+      r.rotation.x = damp(r.rotation.x, 0, 14, step);
+      r.rotation.z = damp(
+        r.rotation.z,
+        walking ? stride * gait.roll : posing && walkStyle === 'showboat' ? Math.sin(t * 5.4) * 0.1 : 0,
+        12,
+        step
       );
-      root.current.rotation.x =
-        km
-          ? km.tilt
-          : THREE.MathUtils.lerp(root.current.rotation.x, hr ? -0.1 - hr.lift * 0.16 : pose === 'lost' ? 0.14 : 0, 0.18);
-      if (km && pose === 'downSpin') {
-        root.current.rotation.y = km.spin;
-      } else if (spin > 0) {
-        root.current.rotation.y = spin;
-      } else {
-        const ry = root.current.rotation.y;
-        root.current.rotation.y = THREE.MathUtils.lerp(
-          Math.atan2(Math.sin(ry), Math.cos(ry)),
-          km ? km.spin : hr ? hr.twist * 0.28 : walking ? stride * 0.1 : 0,
-          0.22
-        );
-      }
-      if (dancing) {
-        root.current.position.y = dancing.y;
-        root.current.position.x = THREE.MathUtils.lerp(root.current.position.x, dancing.x, 0.35);
-        root.current.rotation.z = THREE.MathUtils.lerp(root.current.rotation.z, dancing.roll, 0.4);
-        root.current.rotation.y = THREE.MathUtils.lerp(root.current.rotation.y, dancing.turn + toCrowd, celebrating ? 0.12 : 0.4);
-      }
+      const ry = Math.atan2(Math.sin(r.rotation.y), Math.cos(r.rotation.y));
+      r.rotation.y = spin > 0 ? spin : damp(ry, walking ? stride * 0.1 : 0, 14, step);
     }
 
-    const blend = punch ? (phase === 'rec' ? 0.35 : 0.6) : struck ? 0.45 : 0.22;
-    if (torso.current) {
-      torso.current.rotation.x = THREE.MathUtils.lerp(
-        torso.current.rotation.x,
-        move === 'body'
-          ? 0.12 + ext * 0.34
-          : punch
-            ? 0.1 + ext * 0.16
-            : hr
-              ? lastHit === 'body'
-                ? 0.38
-                : -0.24
-              : pose === 'lost'
-                ? 0.2
-                : pose === 'won'
-                  ? -0.1
-                  : walking
-                    ? 0.06 + gait.lean
-                    : posing && walkStyle === 'stomp'
-                      ? 0.22
-                      : posing && walkStyle === 'swagger'
-                        ? -0.1
-                        : 0.06,
-        blend
-      );
-      torso.current.rotation.y = THREE.MathUtils.lerp(
-        torso.current.rotation.y,
-        move === 'jab'
-          ? 0.28 * ext
-          : move === 'cross'
-            ? 0.12 * wind - 0.48 * ext
-            : move === 'body'
-              ? 0.3 * ext
-              : move === 'hook'
-            ? 0.35 * wind - 0.55 * ext
-            : move === 'uppercut'
-              ? 0.3 * ext
-              : hr
-                ? hr.twist * 0.3
-                : shadow
-                  ? -shadow.side * 0.32 * shadow.ext - stride * gait.twist
-                  : walking
-                    ? -stride * gait.twist
-                    : idle.weave * 0.5,
-        blend
-      );
-      torso.current.position.y =
-        TORSO_Y + (move === 'uppercut' ? -0.06 * wind : move === 'body' ? -0.07 * Math.max(wind, ext) : 0);
-      if (dancing) {
-        torso.current.rotation.x = THREE.MathUtils.lerp(torso.current.rotation.x, dancing.pitch, 0.4);
-        torso.current.rotation.y = THREE.MathUtils.lerp(torso.current.rotation.y, dancing.yaw, 0.4);
+    // ----- Hips and shoulders: this is where the power comes from -----
+    // In a bout the chest opens toward the camera, so the pair mirror each other.
+    const lead = faceCamera ? -1 : facing;
+    const rear = -lead;
+    let bend = 0.06;
+    let twist = 0;
+    let tilt = 0;
+    if (dancing) {
+      bend = dancing.pitch;
+      twist = dancing.yaw;
+      tilt = dancing.tilt;
+    } else if (fighting) {
+      // Positive `open` is more side-on; negative brings the rear shoulder through.
+      let open = BLADE;
+      bend = 0.13 + idle.weave * 0.12;
+      if (punch === 'jab') {
+        open += 0.3 * ext - 0.18 * wind;
+        bend = 0.1 + 0.14 * ext;
+      } else if (punch === 'cross') {
+        open += 0.28 * wind - 1.42 * ext;
+        bend = 0.06 + 0.24 * ext;
+      } else if (punch === 'hook') {
+        // A haymaker: leans right back over the rear leg, then comes over the top.
+        open += 0.5 * wind - 1.55 * ext;
+        bend = 0.06 - 0.26 * wind + 0.42 * ext;
+        tilt = lead * 0.2 * ext;
+      } else if (punch === 'body') {
+        open += 0.42 * ext - 0.6 * wind;
+        bend = 0.26 + 0.3 * ext;
+      } else if (punch === 'uppercut') {
+        open += 0.42 * wind - 1.35 * ext;
+        bend = 0.1 + 0.34 * wind - 0.32 * ext;
+      } else if (punch === 'flurry') {
+        open = 0.12 + 0.62 * rattle;
+        bend = 0.2;
+      } else if (flying) {
+        open = 0.2;
+        bend = s.flight === 'air' ? -0.35 : s.flight === 'rise' ? 0.5 * Math.min(1, -s.tilt) : 0;
+      } else if (hr) {
+        open -= rocked * hr.twist * 1.1;
+        bend = s.hit === 'body' ? 0.13 + 0.62 * rocked : 0.1 - 0.62 * rocked * (0.5 + hr.head);
       }
-      torso.current.rotation.z = THREE.MathUtils.lerp(torso.current.rotation.z, dancing ? dancing.tilt : 0, 0.3);
+      twist = -lead * open;
+    } else {
+      bend = lost
+        ? 0.3
+        : won
+          ? -0.1
+          : walking
+            ? 0.06 + gait.lean
+            : walkStyle === 'stomp'
+              ? 0.22
+              : walkStyle === 'swagger'
+                ? -0.1
+                : 0.06;
+      twist = shadow
+        ? -shadow.side * 0.4 * shadow.ext - stride * gait.twist
+        : walking
+          ? -stride * gait.twist
+          : 0;
     }
+    const chest = torso.current;
+    const snap = punch ? 55 : hr ? 45 : dancing ? 30 : 14;
+    chest.rotation.x = damp(chest.rotation.x, bend, snap, step);
+    chest.rotation.y = damp(chest.rotation.y, twist, snap, step);
+    chest.rotation.z = damp(chest.rotation.z, tilt, 26, step);
+    chest.position.y = TORSO_Y - SPINE + SPINE * Math.cos(chest.rotation.x);
+    chest.position.z = SPINE * Math.sin(chest.rotation.x);
 
-    if (head.current) {
-      const whip = hr ? hr.head : 0;
-      head.current.rotation.x = THREE.MathUtils.lerp(
-        head.current.rotation.x,
-        hr
-          ? lastHit === 'body'
-            ? 0.3
-            : -0.3 - whip * 0.35
-          : punch
-            ? 0.06
-            : pose === 'lost'
-              ? 0.28
-              : pose === 'won'
-                ? -0.15
-                : walking && walkStyle === 'swagger'
-                  ? Math.sin(t * gait.cadence * 2) * 0.07
-                  : posing && (walkStyle === 'hype' || walkStyle === 'stomp')
-                    ? -0.22
-                    : 0,
-        hr ? 0.5 : 0.22
-      );
-      head.current.rotation.z = THREE.MathUtils.lerp(head.current.rotation.z, hr ? -0.28 * hr.twist : 0, 0.3);
-      const toCamera = faceCamera ? 0 : -facing * FACE_CHEAT * (punch ? 0.4 : 1);
-      head.current.rotation.y = THREE.MathUtils.lerp(head.current.rotation.y, toCamera, 0.2);
-      if (dancing) {
-        head.current.rotation.x = THREE.MathUtils.lerp(head.current.rotation.x, dancing.nod, 0.35);
-        head.current.rotation.y = THREE.MathUtils.lerp(head.current.rotation.y, dancing.look, 0.35);
-        head.current.rotation.z = THREE.MathUtils.lerp(head.current.rotation.z, dancing.cock, 0.35);
-      }
+    // ----- Head -----
+    const h = head.current;
+    if (dancing) {
+      h.rotation.x = damp(h.rotation.x, dancing.nod, 26, step);
+      h.rotation.y = damp(h.rotation.y, dancing.look, 26, step);
+      h.rotation.z = damp(h.rotation.z, dancing.cock, 26, step);
+    } else {
+      const nod = hr
+        ? s.hit === 'body'
+          ? 0.3 * rocked
+          : -0.95 * rocked * hr.head
+        : flying
+          ? s.flight === 'air'
+            ? -0.5
+            : 0.1
+          : lost
+            ? 0.34
+            : won
+              ? -0.15
+              : walking && walkStyle === 'swagger'
+                ? Math.sin(t * gait.cadence * 2) * 0.07
+                : posing && (walkStyle === 'hype' || walkStyle === 'stomp')
+                  ? -0.22
+                  : punch
+                    ? 0.12
+                    : 0;
+      // Eyes stay on the target while the shoulders turn underneath.
+      const watch = faceCamera ? 0 : -facing * FACE_CHEAT * (punch ? 0.55 : 1);
+      const jerk = hr ? lead * rocked * hr.twist : 0;
+      h.rotation.x = damp(h.rotation.x, nod - (fighting ? chest.rotation.x * 0.6 : 0), hr ? 50 : 18, step);
+      h.rotation.y = damp(h.rotation.y, watch - (fighting ? chest.rotation.y : 0) + jerk * 0.9, 30, step);
+      h.rotation.z = damp(h.rotation.z, jerk * 0.35, 30, step);
     }
     if (mouth.current) {
       const shout = posing && (walkStyle === 'hype' || walkStyle === 'stomp');
-      const open = dancing ? dancing.mouth : hr || shout ? 1.9 : pose === 'won' || posing ? 1.5 : punch ? 1.25 : 1;
-      mouth.current.scale.y = THREE.MathUtils.lerp(mouth.current.scale.y, open, 0.35);
+      const open = dancing ? dancing.mouth : hr || flying || shout ? 2.4 : won || posing ? 1.6 : punch ? 1.5 : 1;
+      mouth.current.scale.y = damp(mouth.current.scale.y, open, 24, step);
     }
     if (eyes.current) {
       const blink = (pose === 'idle' || walking) && Math.sin(t * 0.9) > 0.985 ? 0.1 : 1;
-      eyes.current.scale.y = THREE.MathUtils.lerp(eyes.current.scale.y, hr ? 0.35 : blink, 0.45);
+      eyes.current.scale.y = damp(eyes.current.scale.y, hr ? 0.22 : ko && flying ? 0.14 : blink, 34, step);
     }
 
-    const glow = move === 'flurry' ? 0.45 + Math.sin(t * 20) * 0.12 : 0;
-    mats.gloves.emissive.set(glow > 0.05 ? '#ff9a3c' : '#000000');
-    mats.gloves.emissiveIntensity = glow;
-
-    if (!torso.current || !upL.current || !upR.current || !foreL.current || !foreR.current) return;
-
-    torso.current.updateWorldMatrix(true, false);
-    if (foe) {
-      _foe.set(foe[0], foe[1], foe[2]);
-      torso.current.worldToLocal(_foe);
-    } else {
-      _foe.set(0, HEAD[1] + 0.02, 1.25);
+    // ----- Arms -----
+    chest.updateWorldMatrix(true, false);
+    if (me) {
+      r.getWorldPosition(_tmp);
+      me.x = _tmp.x;
+      me.y = s.y;
+      me.down = flying;
+      h.getWorldPosition(me.head);
     }
+    _foe.set(0, HEAD[1], 1.02);
+    if (foe) chest.worldToLocal(_foe.copy(foe.head));
+    _q.copy(chest.quaternion).invert();
 
-    const aimAt = (arm: ArmSet, lift: number, lateral: number, out: THREE.Vector3) => {
-      _hit.set(_foe.x + lateral, _foe.y + lift, _foe.z);
-      _tmp.copy(_hit).sub(arm.shoulder).normalize();
-      return out.copy(_hit).addScaledVector(_tmp, -(HEAD_R * 0.92 + GLOVE_R * 0.7));
-    };
-
-    const aimBody = (arm: ArmSet, lateral: number, out: THREE.Vector3) => {
-      _hit.set(_foe.x + lateral, _foe.y - (HEAD[1] - 0.06), _foe.z);
-      _tmp.copy(_hit).sub(arm.shoulder).normalize();
-      return out.copy(_hit).addScaledVector(_tmp, -(0.19 + GLOVE_R * 0.6));
-    };
-
-    const guard = (arm: ArmSet, s: number) => arm.target.set(0.13 * s, 0.3 + idle.y * 0.6, 0.38);
-    const contact = V(0, 0, 0);
-    const ctrl = V(0, 0, 0);
-    const start = V(0, 0, 0);
+    /** A spot relative to the chest but square to the opponent, whatever the shoulders are doing. */
+    const square = (x: number, y: number, z: number, into: THREE.Vector3) => into.set(x, y, z).applyQuaternion(_q);
 
     for (const key of ['l', 'r'] as const) {
       const arm = arms[key];
-      const s = key === 'l' ? -1 : 1;
-      guard(arm, s);
-      if (move === 'jab' && key === 'l') {
-        start.copy(arm.target).add(_tmp.set(0, -0.02, -0.07).multiplyScalar(wind));
-        aimAt(arm, -0.02, 0.02, contact);
-        arm.target.copy(start).lerp(contact, ext);
-      } else if (move === 'cross' && key === 'r') {
-        start.copy(arm.target).add(_tmp.set(0.03, -0.02, -0.1).multiplyScalar(wind));
-        aimAt(arm, -0.01, -0.02, contact);
-        arm.target.copy(start).lerp(contact, ext);
-      } else if (move === 'body' && key === 'l') {
-        start.copy(arm.target).add(_tmp.set(-0.1, -0.16, -0.08).multiplyScalar(wind));
-        aimBody(arm, 0.03, contact);
-        ctrl.set(-0.42, -0.08, Math.max(0.2, contact.z * 0.5));
-        bezier(start, ctrl, contact, ext, arm.target);
-      } else if (move === 'hook' && key === 'r') {
-        start.copy(arm.target).add(_tmp.set(0.16, -0.02, -0.12).multiplyScalar(wind));
-        aimAt(arm, 0.02, 0.19, contact);
-        ctrl.set(0.62, 0.3, Math.max(0.2, contact.z * 0.55));
-        bezier(start, ctrl, contact, ext, arm.target);
-      } else if (move === 'uppercut' && key === 'l') {
-        start.copy(arm.target).add(_tmp.set(0.02, -0.3, -0.04).multiplyScalar(wind));
-        aimAt(arm, -0.11, 0, contact);
-        ctrl.set(-0.08, -0.05, Math.max(0.25, contact.z * 0.7));
-        bezier(start, ctrl, contact, ext, arm.target);
-      } else if (move === 'flurry') {
-        const beat = Math.max(0, Math.sin(age * 22 + (key === 'l' ? 0 : Math.PI)));
-        aimAt(arm, Math.sin(age * 13 + s) * 0.07, s * 0.06, contact);
-        arm.target.lerp(contact, beat * 0.95);
-      } else if (punch) {
-        arm.target.set(0.11 * s, 0.32, 0.3);
-      } else if (pose === 'hurt') {
-        if (struck) arm.target.set(0.1 * s, 0.42, 0.3);
-        else arm.target.set(0.2 * s, 0.2, 0.28);
-      } else if (pose === 'won' && !dancing) {
-        // A V the arm can actually reach; past full extension the solver locks it into a rod.
-        arm.target.set(0.34 * s, 0.56 + Math.sin(t * 8 + s) * 0.04, 0.14);
+      const side = key === 'l' ? -1 : 1;
+      const front = side === lead;
+      arm.pole.set(0.5 * side, -1, -0.25);
+      let rate = 16;
+      if (fighting) {
+        // Lead glove out in front at eye height, rear glove home on the chin.
+        if (front) square(lead * 0.02, 0.24 + idle.y, 0.4, _home);
+        else square(rear * 0.07, 0.2 + idle.y, 0.25, _home);
+        arm.target.copy(_home);
+        square(side * 0.35, -1, -0.15, arm.pole);
+
+        const mine = punch === 'flurry' || (punch === 'jab' || punch === 'body' ? front : !front);
+        if (flying) {
+          if (s.flight === 'air') arm.target.set(0.36 * side, 0.42 + Math.sin(t * 13 + side) * 0.08, 0.16);
+          else if (s.flight === 'floor') arm.target.set(0.5 * side, 0.22, -0.02);
+          else arm.target.set(0.2 * side, 0.1, 0.34);
+          rate = 14;
+        } else if (punch && mine && phase !== 'done') {
+          // The near side of the other boxer. Once it lands it stays put while the head snaps away.
+          if (phase === 'hold' && punch !== 'flurry') _land.copy(arm.stuck);
+          else {
+            const down = punch === 'body' ? 0.5 : punch === 'uppercut' ? 0.17 : 0.02;
+            _land.copy(_foe).add(square(0, -down, 0, _hit));
+            _tmp.copy(_land).sub(arm.shoulder).normalize();
+            _land.addScaledVector(_tmp, -(HEAD_R * 0.8 + GLOVE_R * 0.75));
+            if (phase === 'snap') arm.stuck.copy(_land);
+          }
+          rate = 80;
+          if (punch === 'flurry') {
+            const reach = Math.max(0, front ? rattle : -rattle);
+            arm.target.lerp(_land, Math.sqrt(reach));
+          } else if (punch === 'uppercut') {
+            // Down by the hip, then straight up through the chin and past it.
+            square(rear * 0.16, -0.26, 0.1, _load);
+            square(0, 0.62, 0.3, _through);
+            if (phase === 'wind') arm.target.lerp(_load, Math.min(1, wind * 1.6));
+            else if (phase === 'snap') bezier(_load, _bend.copy(_land).add(square(0, -0.22, 0.02, _hit)), _land, drive, arm.target);
+            else if (phase === 'hold') arm.target.copy(_through);
+            else arm.target.lerp(_through, ext);
+            square(side * 0.5, -0.9, -0.5, arm.pole);
+            if (phase === 'hold') rate = 22;
+          } else if (punch === 'hook') {
+            // Cocked behind the ear, over the top in an arc, down onto the cheek.
+            square(rear * 0.24, 0.4, -0.2, _load);
+            if (phase === 'wind') arm.target.lerp(_load, Math.min(1, wind * 1.5));
+            else if (phase === 'snap') bezier(_load, square(rear * 0.16, 0.8, 0.28, _bend), _land, drive, arm.target);
+            else arm.target.lerp(_land, ext);
+            square(side * 0.9, 0.5, -0.3, arm.pole);
+          } else {
+            // Straights: cocked by the ear or the ribs, then a line to the target.
+            if (punch === 'body') square(side * 0.14, 0.02, 0.04, _load);
+            else square(side * 0.12, 0.22, front ? 0.2 : 0.02, _load);
+            if (phase === 'wind') arm.target.lerp(_load, Math.min(1, wind * 1.6));
+            else if (phase === 'snap') arm.target.copy(_load).lerp(_land, drive);
+            else arm.target.lerp(_land, ext);
+          }
+        } else if (punch) {
+          // The other hand stays home and covers the chin.
+          square(side * 0.07, 0.24, 0.22, arm.target);
+          rate = 24;
+        } else if (hr) {
+          if (s.hit === 'body') square(side * 0.1, -0.02, 0.26, arm.target);
+          else square(side * 0.26, 0.1 + 0.16 * rocked, 0.3 - 0.2 * rocked, arm.target);
+          rate = 26;
+        }
+      } else if (won) {
+        arm.target.set(0.34 * side, 0.62 + Math.sin(t * 8 + side) * 0.05, 0.1);
         keepClear(arm.target, arm.shoulder);
-      } else if (pose === 'lost') {
-        arm.target.set(0.27 * s, -0.14, 0.08);
-      } else if (falling) {
-        if (pose === 'downSpin') arm.target.set(0.56 * s, 0.2 + Math.sin(age * 10 + s) * 0.16, -0.1);
-        else if (pose === 'downFlat') arm.target.set(0.64 * s, -0.04, 0.14);
-        else if (pose === 'downSit') arm.target.set(0.2 * s, 0.16, 0.3);
-        else arm.target.set(0.4 * s, 0.05, -0.04);
+      } else if (lost) {
+        arm.target.set(0.2 * side, -0.4, 0.08);
       } else if (dancing) {
         const hand = key === 'l' ? dancing.l : dancing.r;
         keepClear(arm.target.set(hand[0], hand[1], hand[2]), arm.shoulder);
-      } else if (walking || posing) {
-        strutArm(walkStyle, s, t, walking, shadow, arm.target);
-        if (!shadow) keepClear(arm.target, arm.shoulder);
+        rate = 34;
+      } else {
+        strutArm(walkStyle, side, t, walking, shadow, arm.target);
+        if (shadow) rate = 45;
+        else keepClear(arm.target, arm.shoulder);
       }
-      const follow = punch || struck || shadow ? 0.55 : dancing ? 0.42 : 0.25;
-      arm.smooth.lerp(arm.target, follow);
-      if ((walking || posing || dancing || pose === 'won') && !shadow) keepClear(arm.smooth, arm.shoulder);
+      arm.smooth.lerp(arm.target, 1 - Math.exp(-rate * step));
+      if (!fighting && !shadow) keepClear(arm.smooth, arm.shoulder);
       solveArm(
         arm.shoulder,
         arm.smooth,
@@ -835,76 +919,110 @@ export default function BoxerRig({
       );
     }
 
-    const bounce = pose === 'idle' ? Math.sin(t * 6.1) * 0.08 * wt.bounce : 0;
-    const wide = posing && walkStyle === 'stomp' ? 0.12 : 0;
-    if (dancing && root.current) {
-      root.current.updateMatrix();
-      _rootInv.copy(root.current.matrix).invert();
+    // ----- Legs -----
+    const planted = dancing !== null || ((fighting || won || lost) && !flying);
+    if (planted) {
+      r.updateMatrix();
+      _rootInv.copy(r.matrix).invert();
     }
-    for (const s of [-1, 1] as const) {
-      const hip = (s < 0 ? hipL : hipR).current;
-      const leg = (s < 0 ? legL : legR).current;
-      const shin = (s < 0 ? shinL : shinR).current;
-      const foot = (s < 0 ? footL : footR).current;
+    for (const side of [-1, 1] as const) {
+      const hip = (side < 0 ? hipL : hipR).current;
+      const leg = (side < 0 ? legL : legR).current;
+      const shin = (side < 0 ? shinL : shinR).current;
+      const foot = (side < 0 ? footL : footR).current;
       if (!hip || !leg || !shin || !foot) continue;
-      const lerp = THREE.MathUtils.lerp;
-      if (dancing && root.current) {
-        const f = s < 0 ? dancing.footL : dancing.footR;
-        // Feet are placed on the floor under the rig, turning with the body but
-        // not riding its sway or crouch, so the knees take up the difference.
-        _ankle
-          .set(s * (ANKLE_X + f[0]), ANKLE_Y + f[1], f[2])
-          .applyAxisAngle(_up, root.current.rotation.y)
-          .applyMatrix4(_rootInv)
-          .sub(hip.position);
-        const twist = -s * (s < 0 ? dancing.kneeL : dancing.kneeR);
-        _ankle.applyAxisAngle(_up, -twist);
+      const front = side === lead;
+      let pitch = 0;
+      let knee = 0;
+      let splay = -0.1 * side;
+      let yaw = 0;
+      let toe = 0;
+      let rate = 60;
+      if (planted) {
+        if (dancing) {
+          const f = side < 0 ? dancing.footL : dancing.footR;
+          // Feet are placed on the floor under the rig, turning with the body but
+          // not riding its sway or crouch, so the knees take up the difference.
+          _ankle.set(side * (ANKLE_X + f[0]), ANKLE_Y + f[1], f[2]).applyAxisAngle(_up, r.rotation.y);
+          _ankle.z += s.z;
+          yaw = -side * (side < 0 ? dancing.kneeL : dancing.kneeR);
+          toe = side < 0 ? dancing.toeL : dancing.toeR;
+        } else {
+          // A wide base: lead foot forward, rear foot back. Each is left behind
+          // by the body and steps to catch up, front foot first.
+          const base = fighting ? (front ? 0.2 : -0.24) : front ? 0.06 : -0.06;
+          const want = s.z + base;
+          const key = side < 0 ? 'footL' : 'footR';
+          s[key] = damp(s[key], want, front ? 30 : 15, step);
+          const lift = Math.min(1, Math.abs(want - s[key]) * 4) * 0.09;
+          // Up on the ball of the back foot as the hip comes through.
+          toe = front || !fighting ? 0 : punch && punch !== 'jab' && punch !== 'body' ? -0.2 - 0.45 * ext : -0.2;
+          _ankle.set(side * (fighting ? 0.1 : ANKLE_X), ANKLE_Y + lift - toe * 0.08, s[key]);
+          yaw = fighting ? -lead * 0.35 : 0;
+        }
+        _ankle.applyMatrix4(_rootInv).sub(hip.position).applyAxisAngle(_up, -yaw);
         solveLeg([0, 0, 0], [_ankle.x, _ankle.y, _ankle.z], legAngles);
-        const k = 0.5;
-        hip.rotation.y = lerp(hip.rotation.y, twist, k);
-        leg.rotation.z = lerp(leg.rotation.z, legAngles.splay, k);
-        leg.rotation.x = lerp(leg.rotation.x, legAngles.pitch, k);
-        shin.rotation.x = lerp(shin.rotation.x, legAngles.knee, k);
-        const toe = s < 0 ? dancing.toeL : dancing.toeR;
-        foot.rotation.x = lerp(foot.rotation.x, -(legAngles.pitch + legAngles.knee) - toe, k);
-        foot.rotation.z = lerp(foot.rotation.z, -legAngles.splay, k);
-        foot.rotation.y = lerp(foot.rotation.y, -twist * 0.6, k);
+        pitch = legAngles.pitch;
+        knee = legAngles.knee;
+        splay = legAngles.splay;
       } else {
-        const swing =
-          s < 0
-            ? walking ? stride * gait.stride : punch ? 0.18 : falling ? (pose === 'downSit' ? 1.05 : pose === 'downFlat' ? 0.78 : 0.55) : bounce + 0.12 + wide
-            : walking ? -stride * gait.stride : punch ? -0.22 : falling ? (pose === 'downSit' ? 0.95 : pose === 'downFlat' ? 0.72 : 0.3) : -bounce - 0.14 - wide;
-        hip.rotation.y = lerp(hip.rotation.y, 0, 0.3);
-        leg.rotation.x = lerp(leg.rotation.x, -swing, 0.22);
-        leg.rotation.z = lerp(leg.rotation.z, -0.1 * s, 0.35);
-        shin.rotation.x = lerp(shin.rotation.x, 0, 0.3);
-        foot.rotation.set(lerp(foot.rotation.x, 0, 0.3), lerp(foot.rotation.y, 0, 0.3), lerp(foot.rotation.z, 0, 0.3));
-      }    }
+        s.footL = s.footR = s.z;
+        if (flying) {
+          const kick = Math.sin(t * 12 + (front ? 0 : 2)) * 0.2;
+          if (s.flight === 'air') {
+            pitch = front ? -1.0 + kick : -0.45 - kick;
+            knee = front ? 0.9 : 0.6;
+          } else if (s.flight === 'floor') {
+            pitch = front ? -0.5 : -0.08;
+            knee = front ? 0.95 : 0.12;
+          } else {
+            const u = Math.min(1, (t - s.flightAt) / KIP_UP_S);
+            pitch = -1.3 * Math.sin(u * Math.PI);
+            knee = 1.5 * Math.sin(u * Math.PI);
+          }
+          toe = -0.4;
+          rate = 16;
+        } else if (walking) {
+          // The knee folds as that leg comes through, so it walks rather than scissors.
+          knee = 0.08 + Math.max(0, -side * Math.cos(t * gait.cadence)) * 0.85;
+          pitch = side * stride * gait.stride - knee * 0.4;
+          rate = 26;
+        } else {
+          pitch = side * (Math.sin(t * 6.1) * 0.05 * wt.bounce + 0.1 + (walkStyle === 'stomp' ? 0.12 : 0));
+          knee = 0.05;
+          rate = 22;
+        }
+      }
+      hip.rotation.y = damp(hip.rotation.y, yaw, rate, step);
+      leg.rotation.z = damp(leg.rotation.z, splay, rate, step);
+      leg.rotation.x = damp(leg.rotation.x, pitch, rate, step);
+      shin.rotation.x = damp(shin.rotation.x, knee, rate, step);
+      foot.rotation.x = damp(foot.rotation.x, flying ? 0.4 : -(pitch + knee) - toe, rate, step);
+      foot.rotation.z = damp(foot.rotation.z, planted ? -splay : 0, rate, step);
+      foot.rotation.y = damp(foot.rotation.y, dancing ? -yaw * 0.6 : 0, rate, step);
+    }
   });
 
   const bruise = Math.min(1, Math.max(0, wear));
-  const heavy = loadout.body === 'heavy';
-  // A heavyweight wears them higher and wider, so the gut sits in the waistband.
-  const waist = heavy
-    ? { r: 0.24, flare: -0.02, trunksY: 0.485, trunksH: 0.31, bandY: 0.665 }
-    : { r: 0.2, flare: 0.024, trunksY: 0.465, trunksH: 0.27, bandY: 0.63 };
+  // A heavyweight carries a gut over the band; everyone else is all ribs.
+  const waist = heavy ? { r: 0.19, flare: 0.035 } : { r: 0.135, flare: 0.05 };
+  const trunksH = 0.26;
+  const trunksY = 0.62;
+  const limb = heavy ? 1.25 : 1;
 
   const arm = (side: 1 | -1, up: React.RefObject<THREE.Group>, fore: React.RefObject<THREE.Group>) => (
     <>
       <group ref={up}>
-        <mesh material={mats.body} castShadow>
-          <sphereGeometry args={[0.092, 16, 12]} />
+        <mesh material={mats.body}>
+          <sphereGeometry args={[0.062 * limb, 16, 12]} />
         </mesh>
-        <mesh position={[0, -UPPER / 2, 0]} scale={[1.05, 1, 1]} material={mats.body} castShadow>
-          <capsuleGeometry args={[0.078, UPPER - 0.1, 8, 14]} />
+        <mesh position={[0, -UPPER / 2, 0]} material={mats.body}>
+          <capsuleGeometry args={[0.045 * limb, UPPER - 0.08, 8, 14]} />
         </mesh>
       </group>
       <group ref={fore}>
-        <mesh material={mats.body} castShadow>
-          <sphereGeometry args={[0.074, 14, 12]} />
-        </mesh>
-        <mesh position={[0, -(FORE - 0.13) / 2, 0]} material={mats.body} castShadow>
-          <capsuleGeometry args={[0.07, FORE - 0.2, 8, 14]} />
+        <mesh position={[0, -(FORE - 0.1) / 2, 0]} material={mats.body}>
+          <capsuleGeometry args={[0.043 * limb, FORE - 0.14, 8, 14]} />
         </mesh>
         <Glove s={side} glove={mats.gloves} cuff={mats.cuff} />
       </group>
@@ -912,6 +1030,8 @@ export default function BoxerRig({
   );
 
   return (
+    <>
+      {!stage && <FootShadow />}
     <group
       rotation={[0, faceCamera ? 0 : facing * (Math.PI / 2), 0]}
       scale={[scale.x, scale.y, scale.z]}
@@ -920,21 +1040,20 @@ export default function BoxerRig({
         {([-1, 1] as const).map((s) => (
           <group key={s} ref={s < 0 ? hipL : hipR} position={[HIP_X * s, HIP_Y, s < 0 ? HIP.z : -HIP.z]}>
             <group ref={s < 0 ? legL : legR} rotation={[0, 0, -0.1 * s, 'ZXY']}>
-              <mesh position={[0, -0.1, 0]} material={mats.body} castShadow>
-                <capsuleGeometry args={[0.066, THIGH - 0.1, 6, 12]} />
+              <mesh position={[0, -THIGH / 2, 0]} material={mats.body}>
+                <capsuleGeometry args={[0.052 * limb, THIGH - 0.06, 6, 14]} />
               </mesh>
               <group ref={s < 0 ? shinL : shinR} position={[0, -THIGH, 0]}>
-                <mesh material={mats.body} castShadow>
-                  <sphereGeometry args={[0.064, 14, 10]} />
+                <mesh position={[0, -SHIN / 2, 0]} material={mats.body}>
+                  <capsuleGeometry args={[0.046 * limb, SHIN - 0.06, 6, 14]} />
                 </mesh>
-                <mesh position={[0, -SHIN / 2, 0]} material={mats.body} castShadow>
-                  <capsuleGeometry args={[0.06, SHIN - 0.08, 6, 12]} />
-                </mesh>
-                <group position={[0, -SHIN, 0]}>
+                <group position={[0, -SHIN, 0]} scale={0.86}>
                   <BootShaft shoe={mats.shoe} sole={mats.sole} stripe={mats.stripe} />
                 </group>
                 <group ref={s < 0 ? footL : footR} position={[0, -SHIN, 0]} rotation={[0, 0, 0, 'XZY']}>
-                  <Sneaker shoe={mats.shoe} sole={mats.sole} stripe={mats.stripe} />
+                  <group scale={0.95}>
+                    <Sneaker shoe={mats.shoe} sole={mats.sole} stripe={mats.stripe} />
+                  </group>
                 </group>
               </group>
             </group>
@@ -942,20 +1061,17 @@ export default function BoxerRig({
         ))}
 
         {/* One loose piece, open at the hem, so a lifted knee comes out from under it. */}
-        <mesh position={[0, waist.trunksY, 0]} material={mats.trunks} castShadow>
-          <cylinderGeometry args={[waist.r, waist.r + waist.flare, waist.trunksH, 40, 1, true]} />
-        </mesh>
-        <mesh position={[0, waist.trunksY - waist.trunksH / 2 + 0.012, 0]} material={mats.band}>
-          <cylinderGeometry args={[waist.r + waist.flare + 0.004, waist.r + waist.flare + 0.006, 0.024, 40, 1, true]} />
+        <mesh position={[0, trunksY, 0]} material={mats.trunks}>
+          <cylinderGeometry args={[waist.r, waist.r + waist.flare, trunksH, 32, 1, true]} />
         </mesh>
         {/* Side stripes, cut as panels of the same cone so they lie in the cloth. */}
         {([-1, 1] as const).map((s) => (
-          <mesh key={s} position={[0, waist.trunksY + 0.012, 0]} material={mats.wrap}>
+          <mesh key={s} position={[0, trunksY, 0]} material={mats.wrap} userData={NO_LINE}>
             <cylinderGeometry
               args={[
-                waist.r + 0.003,
-                waist.r + waist.flare + 0.003,
-                waist.trunksH - 0.026,
+                waist.r + 0.004,
+                waist.r + waist.flare + 0.004,
+                trunksH,
                 10,
                 1,
                 true,
@@ -965,105 +1081,95 @@ export default function BoxerRig({
             />
           </mesh>
         ))}
-        <mesh position={[0, waist.bandY, 0]} material={mats.band} castShadow>
-          <cylinderGeometry args={[waist.r + 0.008, waist.r + 0.003, 0.085, 40, 1, true]} />
+        <mesh position={[0, trunksY + trunksH / 2 + 0.03, 0]} material={mats.wrap}>
+          <cylinderGeometry args={[waist.r + 0.004, waist.r + 0.006, 0.07, 32]} />
         </mesh>
-        {/* The band rolls in to meet the body, so there is no flat lid to look down on. */}
-        <mesh position={[0, waist.bandY + 0.0425 + 0.015, 0]} material={mats.band}>
-          <cylinderGeometry args={[waist.r - 0.05, waist.r + 0.008, 0.03, 40, 1, true]} />
-        </mesh>
-        {[-0.03, 0.03].map((dy) => (
-          // Piping round the waistband. A torus is built standing up, so it is laid flat here.
-          <mesh key={dy} position={[0, waist.bandY + dy, 0]} rotation={[Math.PI / 2, 0, 0]} material={mats.gold}>
-            <torusGeometry args={[waist.r + 0.007, 0.006, 6, 40]} />
-          </mesh>
-        ))}
-        <group position={[0, waist.bandY, waist.r + 0.005]} rotation={[Math.PI / 2, 0, 0]}>
-          <mesh material={mats.gold} castShadow>
-            <cylinderGeometry args={[0.052, 0.052, 0.02, 28]} />
-          </mesh>
-          <mesh position={[0, -0.011, 0]} material={mats.band}>
-            <cylinderGeometry args={[0.034, 0.034, 0.004, 24]} />
-          </mesh>
-        </group>
-        {heavy && (
-          // One round gut that runs into the chest and tucks into the waistband.
-          // At the band its front stays inside the band; just above, it rolls
-          // out past it, so the overhang reads without the surfaces flickering.
-          <mesh position={[0, 0.8, 0.05]} scale={[1.05, 0.9, 1]} material={mats.body} castShadow>
-            <sphereGeometry args={[0.22, 40, 30]} />
-          </mesh>
-        )}
 
         <group ref={torso} position={[0, TORSO_Y, 0]}>
-          <mesh position={[0, 0.08, 0]} scale={[1, 0.82, 0.82]} material={mats.body} castShadow>
-            <sphereGeometry args={[0.21, 36, 26]} />
+          {/* Chest, ribs and waist: a narrow wedge, wide at the shoulders. */}
+          <mesh position={[0, 0.05, 0]} scale={[1.18, 1, 0.82]} material={mats.body}>
+            <sphereGeometry args={[heavy ? 0.19 : 0.15, 32, 22]} />
           </mesh>
-          {!heavy && (
-            <mesh position={[0, -0.03, 0]} material={mats.wrap}>
-              <cylinderGeometry args={[0.2, 0.205, 0.06, 18]} />
+          <mesh position={[0, -0.09, 0]} material={mats.body}>
+            <cylinderGeometry args={[heavy ? 0.19 : 0.135, heavy ? 0.17 : 0.112, 0.2, 26]} />
+          </mesh>
+          {heavy && (
+            <mesh position={[0, -0.08, 0.05]} material={mats.body}>
+              <sphereGeometry args={[0.19, 28, 20]} />
             </mesh>
           )}
+          <mesh position={[0, 0.2, 0]} material={mats.body}>
+            <cylinderGeometry args={[0.05, 0.062, 0.14, 16]} />
+          </mesh>
 
           {arm(-1, upL, foreL)}
           {arm(1, upR, foreR)}
 
           <group ref={head} position={HEAD}>
-            <mesh material={mats.body} castShadow>
-              <sphereGeometry args={[HEAD_R, 48, 36]} />
-            </mesh>
-            <group ref={eyes} position={[0, 0.04, 0]}>
+            <group scale={HEAD_FIT}>
+              <mesh material={mats.body}>
+                <sphereGeometry args={[0.27, 40, 30]} />
+              </mesh>
+              <group ref={eyes} position={[0, 0.04, 0]}>
+                {([-1, 1] as const).map((s) => (
+                  <group key={s} position={[0.085 * s, 0, 0.235]} rotation={[0, 0.3 * s, 0]}>
+                    <mesh userData={NO_LINE} scale={[0.9, 1.15, 0.5]} material={mats.eyeWhite}>
+                      <sphereGeometry args={[0.056, 24, 18]} />
+                    </mesh>
+                    <mesh userData={NO_LINE} position={[-0.01 * s, -0.006, 0.022]} scale={[1, 1.2, 0.6]} material={mats.ink}>
+                      <sphereGeometry args={[0.034, 20, 16]} />
+                    </mesh>
+                    <mesh userData={NO_LINE} position={[-0.02 * s, 0.014, 0.043]} material={mats.eyeWhite}>
+                      <sphereGeometry args={[0.011, 10, 8]} />
+                    </mesh>
+                    <mesh userData={NO_LINE} position={[0.002 * s, -0.018, 0.04]} material={mats.eyeWhite}>
+                      <sphereGeometry args={[0.005, 8, 6]} />
+                    </mesh>
+                    {/* Upper lid, tipped in toward the nose: the fighter's scowl. */}
+                    <mesh
+                      userData={NO_LINE}
+                      position={[0, 0.012, 0.004]}
+                      rotation={[-0.2, 0, 0.32 * s]}
+                      scale={[0.98, 1.2, 0.56]}
+                      material={mats.lid}
+                    >
+                      <sphereGeometry args={[0.059, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.36]} />
+                    </mesh>
+                  </group>
+                ))}
+              </group>
               {([-1, 1] as const).map((s) => (
-                <group key={s} position={[0.085 * s, 0, 0.235]} rotation={[0, 0.3 * s, 0]}>
-                  <mesh scale={[0.9, 1.15, 0.5]} material={mats.eyeWhite}>
-                    <sphereGeometry args={[0.056, 24, 18]} />
-                  </mesh>
-                  <mesh position={[-0.01 * s, -0.006, 0.022]} scale={[1, 1.2, 0.6]} material={mats.ink}>
-                    <sphereGeometry args={[0.034, 20, 16]} />
-                  </mesh>
-                  <mesh position={[-0.02 * s, 0.014, 0.043]} material={mats.eyeWhite}>
-                    <sphereGeometry args={[0.011, 10, 8]} />
-                  </mesh>
-                  <mesh position={[0.002 * s, -0.018, 0.04]} material={mats.eyeWhite}>
-                    <sphereGeometry args={[0.005, 8, 6]} />
-                  </mesh>
-                  {/* Upper lid, tipped in toward the nose: the fighter's scowl. */}
-                  <mesh
-                    position={[0, 0.012, 0.004]}
-                    rotation={[-0.2, 0, 0.32 * s]}
-                    scale={[0.98, 1.2, 0.56]}
-                    material={mats.lid}
-                  >
-                    <sphereGeometry args={[0.059, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.36]} />
-                  </mesh>
-                </group>
+                <mesh userData={NO_LINE} key={s} position={[0.088 * s, 0.128, 0.228]} rotation={[0.3, 0.3 * s, 0.42 * s]} scale={[1, 1, 0.7]} material={mats.ink}>
+                  <capsuleGeometry args={[0.02, 0.08, 6, 12]} />
+                </mesh>
               ))}
+              <group ref={mouth} position={[0, -0.085, 0.245]} rotation={[0.35, 0, 0]}>
+                <mesh userData={NO_LINE} scale={[1, 0.45, 0.4]} material={mats.mouth}>
+                  <sphereGeometry args={[0.06, 14, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2]} />
+                </mesh>
+                <mesh userData={NO_LINE} position={[0, -0.002, 0.004]} rotation={[0, 0, Math.PI / 2]} scale={[1, 1, 0.5]} material={mats.guard}>
+                  <capsuleGeometry args={[0.011, 0.075, 6, 12]} />
+                </mesh>
+                <mesh userData={NO_LINE} position={[0, 0.004, 0.01]} scale={[1, 1, 0.5]} material={mats.teeth}>
+                  <boxGeometry args={[0.05, 0.006, 0.01]} />
+                </mesh>
+              </group>
+              {bruise > 0.15 && (
+                <mesh
+                  position={[-0.13, 0.0, 0.21]}
+                  scale={0.5 + bruise * 0.8}
+                  material={mats.bruise}
+                  userData={NO_LINE}
+                >
+                  <sphereGeometry args={[0.045, 10, 8]} />
+                </mesh>
+              )}
+              <NoteFlag style={loadout.hair} mat={mats.flag} />
             </group>
-            {([-1, 1] as const).map((s) => (
-              <mesh key={s} position={[0.088 * s, 0.128, 0.228]} rotation={[0.3, 0.3 * s, 0.42 * s]} scale={[1, 1, 0.7]} material={mats.ink}>
-                <capsuleGeometry args={[0.02, 0.08, 6, 12]} />
-              </mesh>
-            ))}
-            <group ref={mouth} position={[0, -0.085, 0.245]} rotation={[0.35, 0, 0]}>
-              <mesh scale={[1, 0.45, 0.4]} material={mats.mouth}>
-                <sphereGeometry args={[0.06, 14, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2]} />
-              </mesh>
-              <mesh position={[0, -0.002, 0.004]} rotation={[0, 0, Math.PI / 2]} scale={[1, 1, 0.5]} material={mats.guard}>
-                <capsuleGeometry args={[0.011, 0.075, 6, 12]} />
-              </mesh>
-              <mesh position={[0, 0.004, 0.01]} scale={[1, 1, 0.5]} material={mats.teeth}>
-                <boxGeometry args={[0.05, 0.006, 0.01]} />
-              </mesh>
-            </group>
-            {bruise > 0.15 && (
-              <mesh position={[-0.13, 0.0, 0.21]} scale={0.5 + bruise * 0.8} material={mats.bruise}>
-                <sphereGeometry args={[0.045, 10, 8]} />
-              </mesh>
-            )}
-            <NoteFlag style={loadout.hair} mat={mats.flag} />
           </group>
         </group>
       </group>
     </group>
+    </>
   );
 }

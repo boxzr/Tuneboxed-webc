@@ -1,18 +1,16 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { ink, inkLines } from './toon';
 
 export type RefCall = 'intro' | 'fight' | 'over';
 
 const STAND: Record<RefCall, [number, number, number]> = {
   intro: [0, 0, -0.32],
-  fight: [1.5, 0, -1.2],
-  over: [0, 0, -0.5],
+  // Off in the corner: two boxers and nothing behind their gloves.
+  fight: [2.15, 0, -2.2],
+  over: [0, 0, -1.1],
 };
-
-function gloss(color: string, rough = 0.35, map?: THREE.Texture) {
-  return new THREE.MeshPhysicalMaterial({ color, roughness: rough, clearcoat: 0.5, clearcoatRoughness: 0.3, map });
-}
 
 function stripeTex() {
   const c = document.createElement('canvas');
@@ -34,13 +32,13 @@ function stripeTex() {
 function Hand({ s, mat }: { s: 1 | -1; mat: THREE.Material }) {
   return (
     <group position={[0, -0.2, 0]}>
-      <mesh scale={[1, 1.1, 0.55]} material={mat} castShadow>
+      <mesh scale={[1, 1.1, 0.55]} material={mat}>
         <sphereGeometry args={[0.06, 12, 10]} />
       </mesh>
-      <mesh position={[0, -0.065, 0]} scale={[1, 1, 0.5]} material={mat} castShadow>
+      <mesh position={[0, -0.065, 0]} scale={[1, 1, 0.5]} material={mat}>
         <capsuleGeometry args={[0.05, 0.04, 6, 10]} />
       </mesh>
-      <mesh position={[-0.055 * s, -0.01, 0.02]} rotation={[0, 0, 0.6 * s]} material={mat} castShadow>
+      <mesh position={[-0.055 * s, -0.01, 0.02]} rotation={[0, 0, 0.6 * s]} material={mat}>
         <capsuleGeometry args={[0.02, 0.04, 4, 8]} />
       </mesh>
     </group>
@@ -53,6 +51,8 @@ function Hand({ s, mat }: { s: 1 | -1; mat: THREE.Material }) {
  */
 export default function Referee({ call }: { call: RefCall }) {
   const root = useRef<THREE.Group>(null);
+  // Wherever he is needed when the picture opens, rather than walking there.
+  const start = useRef(STAND[call]).current;
   const armL = useRef<THREE.Group>(null);
   const armR = useRef<THREE.Group>(null);
   const elbowL = useRef<THREE.Group>(null);
@@ -65,27 +65,44 @@ export default function Referee({ call }: { call: RefCall }) {
   const mats = useMemo(() => {
     const stripes = stripeTex();
     return {
-      body: gloss('#f4e8d2', 0.32),
-      shirt: gloss('#ffffff', 0.55, stripes),
-      pants: gloss('#16121c', 0.5),
-      shoe: gloss('#0f0d14', 0.3),
-      sole: gloss('#f8fafc', 0.5),
-      bow: gloss('#b3121c', 0.35),
-      flag: gloss('#111018', 0.25),
-      whistle: new THREE.MeshStandardMaterial({ color: '#d4af37', metalness: 0.8, roughness: 0.25 }),
-      eye: gloss('#ffffff', 0.15),
-      ink: new THREE.MeshStandardMaterial({ color: '#0f0d14', roughness: 0.5 }),
-      mouth: new THREE.MeshStandardMaterial({ color: '#4a0d16', roughness: 0.6 }),
+      body: ink('#f4e8d2'),
+      shirt: Object.assign(ink('#ffffff'), { map: stripes }),
+      pants: ink('#16121c'),
+      shoe: ink('#0f0d14'),
+      sole: ink('#f8fafc'),
+      bow: ink('#b3121c'),
+      flag: ink('#111018'),
+      whistle: ink('#d4af37'),
+      eye: ink('#ffffff'),
+      ink: ink('#0f0d14'),
+      mouth: ink('#4a0d16'),
     };
   }, []);
 
-  useFrame(({ clock }) => {
+  useEffect(() => {
+    if (!root.current) return;
+    const face: THREE.Material[] = [mats.eye, mats.ink, mats.mouth, mats.whistle];
+    root.current.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && face.includes(m.material as THREE.Material)) m.userData.noLine = true;
+    });
+    return inkLines(root.current);
+  }, [mats]);
+
+  useFrame(({ clock, camera, size }) => {
     const t = clock.elapsedTime;
     if (callAt.current.call !== call || callAt.current.t < 0) callAt.current = { call, t };
     const age = t - callAt.current.t;
     const target = STAND[call];
     if (!root.current) return;
-    const dx = target[0] - root.current.position.x;
+    // While they fight he keeps his whole self in the picture: the edge of the
+    // frame at his depth, less the width of him.
+    let stand = target[0];
+    if (call === 'fight' && camera instanceof THREE.PerspectiveCamera) {
+      const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (camera.position.z - target[2]) * (size.width / Math.max(1, size.height));
+      stand = Math.min(stand, camera.position.x + half - 0.55);
+    }
+    const dx = stand - root.current.position.x;
     const dz = target[2] - root.current.position.z;
     const moving = Math.hypot(dx, dz) > 0.05;
     root.current.position.x += dx * 0.06;
@@ -149,14 +166,14 @@ export default function Referee({ call }: { call: RefCall }) {
 
   const arm = (s: 1 | -1, shoulder: React.RefObject<THREE.Group>, elbow: React.RefObject<THREE.Group>) => (
     <group ref={shoulder} position={[0.2 * s, 0.86, 0]}>
-      <mesh material={mats.shirt} castShadow>
+      <mesh material={mats.shirt}>
         <sphereGeometry args={[0.065, 12, 10]} />
       </mesh>
-      <mesh position={[0, -0.09, 0]} material={mats.shirt} castShadow>
+      <mesh position={[0, -0.09, 0]} material={mats.shirt}>
         <capsuleGeometry args={[0.055, 0.1, 6, 10]} />
       </mesh>
       <group ref={elbow} position={[0, -0.19, 0]}>
-        <mesh position={[0, -0.08, 0]} material={mats.body} castShadow>
+        <mesh position={[0, -0.08, 0]} material={mats.body}>
           <capsuleGeometry args={[0.045, 0.1, 6, 10]} />
         </mesh>
         <Hand s={s} mat={mats.body} />
@@ -165,14 +182,14 @@ export default function Referee({ call }: { call: RefCall }) {
   );
 
   return (
-    <group ref={root} position={STAND.intro} scale={0.94}>
+    <group ref={root} position={start} scale={0.94}>
       {([-1, 1] as const).map((s) => (
         <group key={s} ref={s < 0 ? legL : legR} position={[0.1 * s, 0.44, 0]}>
-          <mesh position={[0, -0.17, 0]} material={mats.pants} castShadow>
+          <mesh position={[0, -0.17, 0]} material={mats.pants}>
             <capsuleGeometry args={[0.07, 0.24, 6, 10]} />
           </mesh>
           <group position={[0, -0.39, 0.04]}>
-            <mesh rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, 0.75]} material={mats.shoe} castShadow>
+            <mesh rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, 0.75]} material={mats.shoe}>
               <capsuleGeometry args={[0.065, 0.11, 6, 12]} />
             </mesh>
             <mesh position={[0, -0.04, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[1.05, 1, 0.25]} material={mats.sole}>
@@ -181,13 +198,13 @@ export default function Referee({ call }: { call: RefCall }) {
           </group>
         </group>
       ))}
-      <mesh position={[0, 0.5, 0]} material={mats.pants} castShadow>
+      <mesh position={[0, 0.5, 0]} material={mats.pants}>
         <cylinderGeometry args={[0.17, 0.18, 0.16, 16]} />
       </mesh>
-      <mesh position={[0, 0.72, 0]} rotation={[0, Math.PI / 2, 0]} scale={[1, 1, 0.88]} material={mats.shirt} castShadow>
+      <mesh position={[0, 0.72, 0]} rotation={[0, Math.PI / 2, 0]} scale={[1, 1, 0.88]} material={mats.shirt}>
         <cylinderGeometry args={[0.2, 0.18, 0.34, 20, 1]} />
       </mesh>
-      <mesh position={[0, 0.89, 0]} scale={[1, 0.4, 0.88]} material={mats.shirt} castShadow>
+      <mesh position={[0, 0.89, 0]} scale={[1, 0.4, 0.88]} material={mats.shirt}>
         <sphereGeometry args={[0.2, 16, 10]} />
       </mesh>
       <group position={[0, 0.9, 0.16]}>
@@ -206,7 +223,7 @@ export default function Referee({ call }: { call: RefCall }) {
       {arm(1, armR, elbowR)}
 
       <group ref={head} position={[0, 1.13, 0.02]}>
-        <mesh material={mats.body} castShadow>
+        <mesh material={mats.body}>
           <sphereGeometry args={[0.23, 24, 18]} />
         </mesh>
         {([-1, 1] as const).map((s) => (
@@ -228,11 +245,11 @@ export default function Referee({ call }: { call: RefCall }) {
           <capsuleGeometry args={[0.012, 0.06, 4, 8]} />
         </mesh>
         <group position={[0.09, 0.15, -0.05]}>
-          <mesh position={[0, 0.15, 0]} material={mats.flag} castShadow>
+          <mesh position={[0, 0.15, 0]} material={mats.flag}>
             <capsuleGeometry args={[0.038, 0.3, 6, 10]} />
           </mesh>
           <group position={[0, 0.3, 0]} rotation={[-0.45, 0, 0]}>
-            <mesh position={[0, 0, -0.12]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, 0.55]} material={mats.flag} castShadow>
+            <mesh position={[0, 0, -0.12]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, 0.55]} material={mats.flag}>
               <capsuleGeometry args={[0.05, 0.22, 6, 10]} />
             </mesh>
           </group>

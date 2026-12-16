@@ -2,13 +2,13 @@ import { useMemo } from 'react';
 import BoxerRig from './BoxerRig';
 import Nametag from './Nametag';
 import MascotCrowd, { Risers, standSeats } from './MascotCrowd';
-import { defaultLoadout, type FighterLoadout } from './loadout';
+import { type FighterLoadout } from './loadout';
 import { RING_HALF } from './RingScene';
 
 export interface CrowdPerson {
   name: string;
   loadout: FighterLoadout;
-  /** Somebody in the room, who gets a nametag. House fans fill seats unnamed. */
+  /** Somebody in the room, who gets a nametag. */
   named?: boolean;
 }
 
@@ -41,7 +41,7 @@ export default function ArenaCrowd({ people, hype = 0 }: { people: CrowdPerson[]
   return (
     <group>
       <Risers inner={STAND_INNER} rows={STAND_ROWS} accent="#2a5a8c" glow={0.5} />
-      <MascotCrowd seats={seats} hype={hype} dim={0.55} />
+      <MascotCrowd seats={seats} hype={hype} dim={0.3} />
       {vip.map((p) => (
         <group key={p.name} position={[p.x, 0, p.z]} scale={0.72}>
           <BoxerRig loadout={p.loadout} pose="idle" facing={1} faceCamera />
@@ -50,12 +50,4 @@ export default function ArenaCrowd({ people, hype = 0 }: { people: CrowdPerson[]
       ))}
     </group>
   );
-}
-
-export function houseFans(exclude: string[]): CrowdPerson[] {
-  const names = ['Jules', 'Sam', 'Devon', 'Priya', 'Chris', 'Nia', 'Omar', 'Val', 'Reese', 'Kai'];
-  const skip = new Set(exclude.map((n) => n.toLowerCase()));
-  return names
-    .filter((n) => !skip.has(n.toLowerCase()))
-    .map((name) => ({ name, loadout: defaultLoadout(name) }));
 }
