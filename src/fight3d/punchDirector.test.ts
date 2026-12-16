@@ -4,6 +4,9 @@ import {
   CHAT_WINDOW_MS,
   HEAT_MAX,
   emptyDirector,
+  enqueue,
+  MAX_STRING,
+  type PunchEvent,
   voteBoost,
   kindForBurst,
   isKnockdown,
@@ -28,11 +31,12 @@ test('a single new vote is a jab', () => {
   assert.equal(state.heatB, 0);
 });
 
-test('a two-vote burst is a heavier punch than a jab', () => {
+test('a two-vote burst is two punches', () => {
   const start = tickDirector(emptyDirector(), 3, 2).state;
   const { event } = tickDirector(start, 5, 2);
   assert.equal(event?.side, 'a');
-  assert.ok(['hook', 'cross', 'body', 'uppercut'].includes(event!.kind));
+  assert.equal(event?.kind, 'combo');
+  assert.equal(event?.hits, 2);
 });
 
 test('a four-vote burst after a vote for the other corner is a combo', () => {
@@ -40,7 +44,7 @@ test('a four-vote burst after a vote for the other corner is a combo', () => {
   const { event } = tickDirector(start, 1, 4);
   assert.equal(event?.side, 'b');
   assert.equal(event?.kind, 'combo');
-  assert.equal(event?.hits, 3);
+  assert.equal(event?.hits, 4);
 });
 
 test('three votes in a row for one corner is a combo', () => {
@@ -179,4 +183,32 @@ test('old votes age out of the window and the boost comes back', () => {
 test('without a clock every vote is worth one', () => {
   const { event } = tickDirector(emptyDirector(), 1, 0);
   assert.equal(event?.kind, 'jab');
+});
+
+test('more votes at once is more punches, up to the longest string', () => {
+  const hits = [3, 5, 8, 10, 40].map((n) => tickDirector(emptyDirector(), n, 0).event?.hits);
+  assert.deepEqual(hits, [3, 5, 8, MAX_STRING, MAX_STRING]);
+});
+
+test('votes for both corners at once get both of them throwing', () => {
+  const { event, answer } = tickDirector(emptyDirector(), 6, 4);
+  assert.deepEqual([event?.side, event?.hits], ['a', 6]);
+  assert.deepEqual([answer?.side, answer?.hits], ['b', 4]);
+});
+
+test('votes that come in mid-punch are all still owed', () => {
+  let queue: PunchEvent[] = [];
+  for (let i = 0; i < 5; i++) queue = enqueue(queue, { side: 'a', kind: 'jab', owed: 1 });
+  assert.equal(queue.length, 1);
+  assert.equal(queue[0].hits, 5);
+  queue = enqueue(queue, { side: 'b', kind: 'jab', owed: 1 });
+  assert.deepEqual(queue.map((e) => e.side), ['a', 'b']);
+});
+
+test('a flood spills into a second string and then stops', () => {
+  let queue: PunchEvent[] = [{ side: 'a', kind: 'combo', hits: 8, owed: 8 }];
+  queue = enqueue(queue, { side: 'a', kind: 'combo', hits: 7, owed: 7 });
+  assert.deepEqual(queue.map((e) => e.hits), [10, 5]);
+  for (let i = 0; i < 20; i++) queue = enqueue(queue, { side: 'a', kind: 'combo', hits: 10, owed: 10 });
+  assert.ok(queue.length <= 2 && queue.every((e) => (e.hits ?? 1) <= MAX_STRING));
 });

@@ -49,7 +49,8 @@ const SPAR: [Side, number][] = [
   ['b', PUSH], ['b', PUSH], ['b', COMBO],
 ];
 const OPENING_MS = 1100;
-const RESULT_DELAY_MS = 1100;
+/** After the last punch owed has landed. */
+const RESULT_DELAY_MS = 450;
 /** From the vote to the glove arriving. */
 const LAND_MS = 190;
 
@@ -72,6 +73,9 @@ export default function HeroFight({ title }: { title: RefObject<HeroTitleHandle>
     () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
   const visible = usePageVisible();
+  // The invented votes box in silence unless somebody asks to hear them.
+  const [heard, setHeard] = useState(false);
+  const [swinging, setSwinging] = useState(false);
   /** How far through SPAR it is, so it carries on after a break rather than starting over. */
   const beat = useRef(0);
   const [r, setR] = useState<Round>({ a: 0, b: 0, winner: null, sparring: true, id: 0 });
@@ -105,13 +109,13 @@ export default function HeroFight({ title }: { title: RefObject<HeroTitleHandle>
     });
   }, []);
 
-  // The result is called a beat after the last vote, so its punch lands first.
+  // The result waits for every punch the votes paid for.
   const done = over(r);
   useEffect(() => {
-    if (!done || r.winner) return;
+    if (!done || swinging || r.winner) return;
     const timer = window.setTimeout(() => setR((cur) => ({ ...cur, winner: cur.a > cur.b ? 'a' : 'b' })), RESULT_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [done, r.winner]);
+  }, [done, swinging, r.winner]);
 
   // The headline takes the visitor's punches too, not the sparring ones.
   const landed = useRef({ a: 0, b: 0 });
@@ -160,6 +164,9 @@ export default function HeroFight({ title }: { title: RefObject<HeroTitleHandle>
             fightKey={`hero-${r.id}`}
             voteBoost={false}
             inProgress
+            sound={heard || !r.sparring}
+            onWantSound={() => setHeard(true)}
+            onSwinging={setSwinging}
           />
         ) : (
           <img className="hero__poster" src={poster} alt="" />

@@ -1044,3 +1044,14 @@ html.tv-active #root {
   max-width: 100%;
   height: auto !important;
 }
+
+/* The board goes out on stream: the speaker is only there for whoever is at the mouse. */
+.tv .fight__sound {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.tv .fight__ring:hover .fight__sound,
+.tv .fight__sound:focus-visible {
+  opacity: 1;
+}

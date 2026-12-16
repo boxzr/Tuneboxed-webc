@@ -37,6 +37,16 @@ export const COMBO_SEG = 0.3;
 /** Each punch in a combo plays its normal clip this much faster. */
 const COMBO_RATE = 1.35;
 
+/** A long string is thrown faster, so ten votes read as a barrage rather than a queue. */
+export function comboSeg(hits: number): number {
+  return hits <= 4 ? COMBO_SEG : Math.max(0.16, COMBO_SEG - (hits - 4) * 0.024);
+}
+
+/** The launcher at the end always gets its full swing. */
+function comboRate(index: number, hits: number): number {
+  return index === hits - 1 ? COMBO_RATE : (COMBO_RATE * COMBO_SEG) / comboSeg(hits);
+}
+
 /** Every string ends on the launcher: the last shot always sends them up. */
 function comboKind(index: number, hits: number): MotionPunch {
   return index === hits - 1 ? 'uppercut' : COMBO_SEQ[index % COMBO_SEQ.length];
@@ -44,9 +54,10 @@ function comboKind(index: number, hits: number): MotionPunch {
 
 /** Which punch of an `hits`-long combo is playing, and how far into its own clip. */
 export function comboMove(age: number, hits: number): { kind: MotionPunch; age: number; index: number } | null {
-  const index = Math.min(hits - 1, Math.floor(age / COMBO_SEG));
+  const seg = comboSeg(hits);
+  const index = Math.min(hits - 1, Math.floor(age / seg));
   const kind = comboKind(index, hits);
-  const own = (age - index * COMBO_SEG) * COMBO_RATE;
+  const own = (age - index * seg) * comboRate(index, hits);
   return own > punchDuration(kind) ? null : { kind, age: own, index };
 }
 
@@ -54,12 +65,12 @@ export function comboMove(age: number, hits: number): { kind: MotionPunch; age: 
 export function comboContacts(hits: number): { at: number; kind: MotionPunch }[] {
   return Array.from({ length: hits }, (_, i) => {
     const kind = comboKind(i, hits);
-    return { at: i * COMBO_SEG + contactAt(kind) / COMBO_RATE, kind };
+    return { at: i * comboSeg(hits) + contactAt(kind) / comboRate(i, hits), kind };
   });
 }
 
 export function comboDuration(hits: number): number {
-  return (hits - 1) * COMBO_SEG + punchDuration('uppercut') / COMBO_RATE;
+  return (hits - 1) * comboSeg(hits) + punchDuration('uppercut') / COMBO_RATE;
 }
 
 export function punchDuration(kind: MotionPunch): number {

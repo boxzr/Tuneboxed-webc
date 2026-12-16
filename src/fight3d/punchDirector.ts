@@ -49,6 +49,8 @@ export interface PunchEvent {
   kind: PunchKind;
   /** Punches in the string, for a combo. */
   hits?: number;
+  /** Punches these votes paid for. */
+  owed?: number;
   /** The chat streak that earned it, in boosted votes. */
   streak?: number;
   /** Actual votes in the run. */
@@ -77,6 +79,40 @@ export function comboTier(streak: number): { hits: number; label: string; heat: 
   if (streak >= 9) return { hits: 5, label: 'MEGA COMBO', heat: HEAT_MAX };
   if (streak >= 6) return { hits: 4, label: 'HUGE COMBO', heat: 4 };
   return { hits: 3, label: 'COMBO', heat: 3 };
+}
+
+/** Longest string one boxer throws before the other gets a turn. */
+export const MAX_STRING = 10;
+/** Strings a corner can have waiting. A flood past this is more than the ring can show. */
+const MAX_WAITING = 2;
+/** Gloves in a flurry. */
+export const FLURRY_PUNCHES = 6;
+
+const throwsOf = (e: PunchEvent) => (e.kind === 'combo' ? e.hits ?? COMBO_EVERY : 1);
+
+/**
+ * Puts punches in line behind the one being thrown. Votes for a corner that is
+ * already waiting make its string longer, so no vote goes missing just because
+ * somebody was mid-swing.
+ */
+export function enqueue(queue: PunchEvent[], event: PunchEvent): PunchEvent[] {
+  const next = [...queue];
+  if (event.kind === 'flurry') return [...next, event];
+  let at = -1;
+  next.forEach((e, i) => {
+    if (e.side === event.side && e.kind !== 'flurry') at = i;
+  });
+  if (at < 0) return [...next, event];
+  const held = next[at];
+  const owed = (held.owed ?? 1) + (event.owed ?? 1);
+  const hits = Math.min(MAX_STRING, Math.max(owed, throwsOf(held), throwsOf(event)));
+  next[at] = { ...event, kind: 'combo', hits, owed: Math.min(owed, MAX_STRING) };
+  const over = owed - MAX_STRING;
+  if (over > 0 && next.filter((e) => e.side === event.side).length < MAX_WAITING) {
+    const left = Math.min(over, MAX_STRING);
+    next.push(left > 1 ? { ...event, kind: 'combo', hits: left, owed: left } : { ...event, kind: 'jab', hits: undefined, owed: 1 });
+  }
+  return next;
 }
 
 export function emptyDirector(): DirectorState {
@@ -114,6 +150,8 @@ export function tickDirector(
 ): {
   state: DirectorState;
   event: PunchEvent | null;
+  /** The other corner's punches, when votes came in for both at once. */
+  answer: PunchEvent | null;
 } {
   const a = Math.max(0, votesA);
   const b = Math.max(0, votesB);
@@ -139,6 +177,7 @@ export function tickDirector(
   let runA = prev.runA ?? 0;
   let runB = prev.runB ?? 0;
   let event: PunchEvent | null = null;
+  let answer: PunchEvent | null = null;
   const settle = (): DirectorState => ({
     votesA: a,
     votesB: b,
@@ -163,6 +202,20 @@ export function tickDirector(
     const clean = (side === 'a' ? gainedB : gainedA) === 0;
     const streak = clean ? before + gained : gained;
     const raw = side === 'a' ? rawA : rawB;
+    if (!clean) {
+      const back = side === 'a' ? gainedB : gainedA;
+      answer = {
+        side: side === 'a' ? 'b' : 'a',
+        kind: back > 1 ? 'combo' : kindForBurst(1, 0, side === 'a' ? comboB : comboA),
+        hits: back > 1 ? Math.min(MAX_STRING, back) : undefined,
+        owed: back,
+        streak: back,
+        run: side === 'a' ? rawB : rawA,
+        boost,
+      };
+      if (side === 'a') comboB += 1;
+      else comboA += 1;
+    }
     const run = clean ? (side === 'a' ? runA : runB) + raw : raw;
     if (side === 'a') {
       streakA = streak;
@@ -179,17 +232,21 @@ export function tickDirector(
 
     if (earned && heat < HEAT_MAX) {
       const tier = comboTier(streak);
-      event = { side, kind: 'combo', hits: tier.hits, streak, run, boost };
+      event = { side, kind: 'combo', hits: Math.min(MAX_STRING, Math.max(tier.hits, gained)), owed: gained, streak, run, boost };
       if (side === 'a') heatA = Math.min(HEAT_MAX, heatA + tier.heat);
       else heatB = Math.min(HEAT_MAX, heatB + tier.heat);
-      return { state: settle(), event };
+      return { state: settle(), event, answer };
     }
 
     const kind = kindForBurst(gained, heat, side === 'a' ? comboA : comboB);
     if (side === 'a') comboA += 1;
     else comboB += 1;
 
-    event = { side, kind, streak, run, boost };
+    // More than one vote is more than one punch, even short of a combo.
+    event =
+      kind !== 'flurry' && gained > 1
+        ? { side, kind: 'combo', hits: Math.min(MAX_STRING, gained), owed: gained, streak, run, boost }
+        : { side, kind, owed: gained, streak, run, boost };
 
     if (kind === 'flurry') {
       if (side === 'a') heatA = 0;
@@ -201,7 +258,7 @@ export function tickDirector(
     }
   }
 
-  return { state: settle(), event };
+  return { state: settle(), event, answer };
 }
 
 export function posesFor(

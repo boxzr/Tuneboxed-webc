@@ -689,7 +689,7 @@ export default function BattleRoom() {
           walkSeconds={playback.perSong}
           walkOffset={playback.offset}
           fightKey={round.id}
-          sound
+          sound={hearAudio}
           chatChannel={room.host_twitch_login}
           roundLabel={stageLabel}
           fans={spectators(players, fight.a.name, fight.b.name)}

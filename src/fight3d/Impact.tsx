@@ -10,6 +10,8 @@ export interface Incoming {
   kind: MotionPunch;
   /** 0.4 a jab, 1 a launcher, 1.4 the knockout. */
   level: number;
+  /** One of many in a fast string, so it barely stops the clock. */
+  quick?: boolean;
   /** Who it lands on. */
   on: 'a' | 'b';
 }
@@ -57,7 +59,7 @@ export function Contacts({
   incoming: Incoming[];
   stage: Stage;
   impact: ImpactRef;
-  onHit: (level: number) => void;
+  onHit: (level: number, kind: MotionPunch) => void;
 }) {
   const start = useRef(-1);
   const seen = useRef('');
@@ -80,9 +82,9 @@ export function Contacts({
       i.on = hit.on;
       i.x = head.x + (hit.on === 'a' ? 0.15 : -0.15);
       i.y = head.y - (hit.kind === 'body' ? 0.4 : hit.kind === 'uppercut' ? 0.13 : 0);
-      i.hold = hit.level >= 1.3 ? 0.2 : hit.level >= 0.9 ? 0.13 : 0.055 + hit.level * 0.03;
+      i.hold = hit.level >= 1.3 ? 0.2 : hit.level >= 0.9 ? 0.13 : hit.quick ? 0.03 : 0.055 + hit.level * 0.03;
       i.slow = hit.level >= 1.3 ? KO_SLOW_S : 0;
-      onHit(hit.level);
+      onHit(hit.level, hit.kind);
     }
   }, -2);
   return null;

@@ -510,6 +510,7 @@ export default function HowToPlay() {
             chatChannel={fight.chatChannel}
             roundLabel="Round 1"
             voteBoost={false}
+            sound={step === STEP.play}
           />
         )}
       </div>

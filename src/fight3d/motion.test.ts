@@ -2,6 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   KNOCKDOWN_FALL,
+  comboContacts,
+  comboDuration,
+  comboMove,
   hitReaction,
   knockdownMotion,
   knockdownTilt,
@@ -86,4 +89,16 @@ test('knockdown styles do not share the same fall', () => {
   assert.ok(Math.abs(flat.roll) > Math.abs(classic.roll));
   assert.ok(sit.tilt > 0);
   assert.ok(Math.abs(knockdownMotion(0, 'down').tilt) < 1e-9);
+});
+
+test('every glove in a long string lands before the next one is thrown', () => {
+  for (const hits of [2, 3, 5, 8, 10]) {
+    const list = comboContacts(hits);
+    assert.equal(list.length, hits);
+    list.forEach((c, i) => {
+      if (i) assert.ok(c.at > list[i - 1].at);
+      assert.equal(comboMove(c.at + 0.001, hits)?.index, i, `${hits} hits, punch ${i}`);
+    });
+    assert.ok(comboDuration(hits) > list[hits - 1].at);
+  }
 });

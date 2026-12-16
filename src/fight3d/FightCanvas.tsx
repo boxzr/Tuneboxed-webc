@@ -106,7 +106,7 @@ const FLURRY_HITS = 6;
 const FLURRY_EVERY = 0.131;
 
 /** Every glove arrival from this boxer's current move, in seconds, with how hard it lands. */
-function contactsOf(attacker?: RingFighter, finishing = false): { at: number; kind: MotionPunch; level: number }[] {
+function contactsOf(attacker?: RingFighter, finishing = false): { at: number; kind: MotionPunch; level: number; quick?: boolean }[] {
   if (!attacker) return [];
   const speed = weightOf(attacker.loadout.body).speed;
   if (finishing) return [{ at: contactAt('uppercut') / speed, kind: 'uppercut', level: 1.4 }];
@@ -115,7 +115,8 @@ function contactsOf(attacker?: RingFighter, finishing = false): { at: number; ki
     return list.map((c, i) => ({
       at: c.at / speed,
       kind: c.kind,
-      level: i === list.length - 1 ? 1.1 : 0.5 + i * 0.1,
+      level: i === list.length - 1 ? 1.1 : list.length > 4 ? 0.5 + i * 0.03 : 0.5 + i * 0.1,
+      quick: list.length > 4 && i < list.length - 1,
     }));
   }
   if (attacker.pose === 'flurry') {
@@ -346,7 +347,7 @@ function Scene({
   stage: Stage;
   impact: ImpactRef;
   hype: number;
-  onHit: (level: number) => void;
+  onHit: (level: number, kind: MotionPunch) => void;
   fans: CrowdPerson[];
   walker?: Walker;
   walkSeconds: number;
@@ -476,6 +477,7 @@ export default function FightCanvas({
   walkOffset = 0,
   lockerYaw = 0,
   shot,
+  onLand,
 }: {
   mode: RingMode;
   a?: RingFighter;
@@ -496,6 +498,8 @@ export default function FightCanvas({
    * boxer or two rather than a full room. The stock shots stay as they are.
    */
   shot?: Shot;
+  /** Every glove that arrives, on the frame it arrives. */
+  onLand?: (level: number, kind: MotionPunch) => void;
 }) {
   // Fixed for the life of the canvas. New options make R3F swap in a fresh
   // camera without sizing it, which stretched the ring after every walkout;
@@ -513,7 +517,10 @@ export default function FightCanvas({
   // The stands jump with a big shot, then settle.
   const [hype, setHype] = useState(0.15);
   const calm = useRef(0);
-  const onHit = useCallback((level: number) => {
+  const landed = useRef(onLand);
+  landed.current = onLand;
+  const onHit = useCallback((level: number, kind: MotionPunch) => {
+    landed.current?.(level, kind);
     if (level < 0.9) return;
     setHype(1.2);
     window.clearTimeout(calm.current);

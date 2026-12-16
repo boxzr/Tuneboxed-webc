@@ -1636,7 +1636,7 @@
   --accent: var(--tb-orange);
   --dx: 14px;
   left: auto;
-  right: 3%;
+  right: max(3%, 58px);
   justify-items: end;
   border-left: 0;
   border-right: 3px solid var(--accent);
@@ -1720,4 +1720,38 @@
 .fight__entrance-corner {
   font-stretch: 100%;
   font-style: normal;
+}
+
+/* ---------- Sound ---------- */
+
+.fight__sound {
+  position: absolute;
+  z-index: 7;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-r-control);
+  background: rgba(14, 13, 17, 0.78);
+  color: var(--tb-ink);
+  cursor: pointer;
+}
+
+.fight__sound:hover {
+  background: #0e0d11;
+}
+
+@media (pointer: coarse) {
+  .fight__sound {
+    width: 44px;
+    height: 44px;
+  }
+
+  .fight__combo--b {
+    right: 64px;
+  }
 }

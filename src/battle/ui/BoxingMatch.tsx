@@ -16,7 +16,8 @@ import { pickWalkStyles } from "../../fight3d/walkStyles";
 import { encoreFor } from "../../fight3d/dances";
 import { cornerLoadout, type FighterLoadout } from "../../fight3d/loadout";
 import type { RefCall } from "../../fight3d/Referee";
-import { playBell, playCheer, playKnockout, playPunch } from "../fightSfx";
+import { playBell, playHit, playRoar, playSwing, unlockSfx } from "../fightSfx";
+import SoundButton from "./SoundButton";
 import "./fight.css";
 
 // three.js is most of the site's weight. Splitting it out lets the scoreboard,
@@ -100,6 +101,8 @@ export default function BoxingMatch({
   voteBoost = true,
   inProgress = false,
   sound = false,
+  onWantSound,
+  onSwinging,
 }: {
   a: Fighter;
   b: Fighter;
@@ -128,8 +131,12 @@ export default function BoxingMatch({
   voteBoost?: boolean;
   /** Cuts straight to the punches, with no title card or bell first. */
   inProgress?: boolean;
-  /** Bell, punches and the decision. Off for the looping homepage demo. */
+  /** Bell, punches and the crowd. Off while a demo is boxing by itself. */
   sound?: boolean;
+  /** Somebody pressed the speaker on a fight that was keeping quiet. */
+  onWantSound?: () => void;
+  /** Whether punches are still owed, so a result can wait for the last one. */
+  onSwinging?: (swinging: boolean) => void;
 }) {
   const judged = judgeName !== null;
   const score = fightScore(a.votes, b.votes);
@@ -166,6 +173,7 @@ export default function BoxingMatch({
     runA,
     runB,
     boost,
+    swinging,
   } = usePunchDirector(a.votes, b.votes, winner, score.knockout, voteBoost);
   const poseA = bell === "round" ? "idle" : rawA;
   const poseB = bell === "round" ? "idle" : rawB;
@@ -181,6 +189,7 @@ export default function BoxingMatch({
     [fightKey, a.name, a.songTitle, b.name, b.songTitle],
   );
   const call: RefCall = intro ? "intro" : decided ? "over" : "fight";
+  useEffect(() => onSwinging?.(swinging), [onSwinging, swinging]);
   const heardBeat = useRef(beat);
   useEffect(() => {
     if (!sound || bell !== "round") return;
@@ -201,13 +210,16 @@ export default function BoxingMatch({
     // returns to idle. That is not a punch.
     if (!sound || intro || decided || phase !== "judging") return;
     if (!strike(rawA) && !strike(rawB)) return;
-    playPunch(hits > 0 ? hits : 1);
-  }, [beat, hits, sound, intro, decided, phase, rawA, rawB]);
+    playSwing();
+  }, [beat, sound, intro, decided, phase, rawA, rawB]);
   useEffect(() => {
     if (!sound || !decided) return;
-    if (floored) playKnockout();
-    else playCheer();
+    playRoar(floored);
   }, [sound, decided, floored, fightKey]);
+  // Browsers stay silent until the page is touched, so be ready when it is.
+  useEffect(() => {
+    if (sound) return unlockSfx();
+  }, [sound]);
 
   return (
     <div
@@ -256,6 +268,7 @@ export default function BoxingMatch({
           }
           call={call}
           fans={fans}
+          onLand={sound ? playHit : undefined}
           a={{
             name: a.name,
             loadout: loadA,
@@ -278,6 +291,9 @@ export default function BoxingMatch({
           }}
         />
         </Suspense>
+        {(sound || onWantSound) && (
+          <SoundButton on={sound} onWant={onWantSound} />
+        )}
         {walkoutSide && (
           <Entrance
             key={walkoutSide}

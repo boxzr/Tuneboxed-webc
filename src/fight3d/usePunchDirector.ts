@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import {
   comboTier,
   emptyDirector,
+  enqueue,
+  FLURRY_PUNCHES,
   posesFor,
+  MAX_STRING,
   tickDirector,
   PUNCH_HOLD_MS,
   type BoxerPose,
@@ -34,14 +37,12 @@ interface Live {
 }
 
 function holdFor(event: PunchEvent): number {
-  if (event.kind === 'combo') return comboDuration(event.hits ?? 3) * 1000 + 1250;
+  if (event.kind === 'combo') {
+    const hits = event.hits ?? 3;
+    // The freeze on each hit adds up over a long string.
+    return comboDuration(hits) * 1000 + 1250 + Math.max(0, hits - 4) * 45;
+  }
   return PUNCH_HOLD_MS[event.kind as PunchKind];
-}
-
-/** Keeps every earned combo; ordinary punches only keep the latest. */
-function enqueue(queue: PunchEvent[], event: PunchEvent): PunchEvent[] {
-  if (event.kind === 'combo') return [...queue.filter((e) => e.kind === 'combo'), event].slice(-3);
-  return [...queue.filter((e) => e.kind === 'combo'), event];
 }
 
 /**
@@ -71,6 +72,8 @@ export function usePunchDirector(
   runB: number;
   /** What each vote is worth right now: more when chat is quiet. */
   boost: number;
+  /** Punches still being thrown. */
+  swinging: boolean;
 } {
   const prev = useRef<DirectorState | null>(null);
   const busy = useRef(false);
@@ -96,11 +99,11 @@ export function usePunchDirector(
     const play = (event: PunchEvent) => {
       busy.current = true;
       setLive((cur) => ({ ...posesFor(event, null, false), beat: cur.beat + 1, hits: event.hits ?? 0 }));
-      if (event.kind === 'combo') {
-        const tier = comboTier(event.streak ?? 3);
+      if (event.kind === 'combo' && (event.hits ?? 3) >= 3) {
+        const tier = comboTier(Math.max(event.streak ?? 3, event.hits ?? 3));
         setCombo((cur) => ({
           side: event.side,
-          hits: tier.hits,
+          hits: event.hits ?? tier.hits,
           streak: event.streak ?? 3,
           run: event.run ?? event.streak ?? 3,
           boost: event.boost ?? 1,
@@ -135,7 +138,7 @@ export function usePunchDirector(
     }
 
     // A new fight: the last one's result poses and meters must not carry into it.
-    const before =
+    let before =
       decidedRef.current || (prev.current && (votesA < prev.current.votesA || votesB < prev.current.votesB))
         ? null
         : prev.current;
@@ -150,11 +153,16 @@ export function usePunchDirector(
       setHeatB(0);
       setStreaks({ a: 0, b: 0, runA: 0, runB: 0 });
       setCombo(null);
-      prev.current = { ...emptyDirector(), votesA, votesB };
-      return;
+      // Walking in on a fight starts from its score. A new one starts from
+      // nothing, so a vote that opens it still throws its punch.
+      if (!prev.current) {
+        prev.current = { ...emptyDirector(), votesA, votesB };
+        return;
+      }
+      before = emptyDirector();
     }
 
-    const { state, event } = tickDirector(before, votesA, votesB, boosted ? performance.now() : undefined);
+    const { state, event, answer } = tickDirector(before, votesA, votesB, boosted ? performance.now() : undefined);
     prev.current = state;
     setHeatA(state.heatA);
     setHeatB(state.heatB);
@@ -162,8 +170,13 @@ export function usePunchDirector(
     setBoost(state.boost ?? 1);
 
     if (!event) return;
-    if (busy.current) queue.current = enqueue(queue.current, event);
-    else play(event);
+    let next = busy.current ? enqueue(queue.current, event) : queue.current;
+    if (answer) next = enqueue(next, answer);
+    // A flurry is only so many gloves; the rest of a big burst follows it in.
+    const over = event.kind === 'flurry' ? (event.owed ?? 1) - FLURRY_PUNCHES : 0;
+    if (over > 1) next = enqueue(next, { ...event, kind: 'combo', hits: Math.min(MAX_STRING, over), owed: over });
+    queue.current = next;
+    if (!busy.current) play(event);
   }, [votesA, votesB, winner, knockout, boosted]);
 
   return {
@@ -179,5 +192,6 @@ export function usePunchDirector(
     runA: streaks.runA,
     runB: streaks.runB,
     boost,
+    swinging: !winner && (live.a !== 'idle' || live.b !== 'idle'),
   };
 }
