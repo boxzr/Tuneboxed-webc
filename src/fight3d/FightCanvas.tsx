@@ -129,6 +129,18 @@ function contactsOf(attacker?: RingFighter, finishing = false): { at: number; ki
   return kind ? [{ at: contactAt(kind) / speed, kind, level: punchWeight(kind) }] : [];
 }
 
+/**
+ * Picks the fight up where it was left. After a spell in another tab the first
+ * frame arrives with the whole absence in it, which would skip every punch,
+ * fall and hit straight to its end.
+ */
+function SteadyClock() {
+  useFrame(({ clock }, dt) => {
+    if (dt > 0.25) clock.elapsedTime -= dt - 1 / 60;
+  }, -3);
+  return null;
+}
+
 function CameraAim({
   mode,
   impact,
@@ -485,7 +497,6 @@ export default function FightCanvas({
    */
   shot?: Shot;
 }) {
-  const [live, setLive] = useState(true);
   // Fixed for the life of the canvas. New options make R3F swap in a fresh
   // camera without sizing it, which stretched the ring after every walkout;
   // CameraAim and Walkout move this one every frame instead.
@@ -512,20 +523,18 @@ export default function FightCanvas({
   const ko: 'a' | 'b' | null =
     mode !== 'bout' ? null : isKnockdown(a?.pose ?? 'idle') ? 'a' : isKnockdown(b?.pose ?? 'idle') ? 'b' : null;
 
-  useEffect(() => {
-    const onVis = () => setLive(document.visibilityState === 'visible');
-    document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
-  }, []);
-
   return (
     <div className={`ring3d ring3d--${mode} ${className}`.trim()}>
       <Canvas
         dpr={[1, 1.5]}
-        frameloop={live && !reduced ? 'always' : 'demand'}
+        // Never switched while mounted: R3F zeroes the clock when it changes, and
+        // everyone in the ring is timed off that clock. A hidden tab draws
+        // nothing anyway.
+        frameloop={reduced ? 'demand' : 'always'}
         gl={{ antialias: true, alpha: false, powerPreference: 'high-performance' }}
         camera={cameraOptions}
       >
+        <SteadyClock />
         <CameraAim mode={mode} impact={impact} stage={stage} ko={ko} call={call} reduced={reduced} still={shot} />
         {mode === 'bout' && !reduced && <TimeWarp impact={impact} />}
         <Scene

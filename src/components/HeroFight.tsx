@@ -4,6 +4,7 @@ import { fightScore } from '../battle/fight';
 import { cornerLoadout } from '../fight3d/loadout';
 import TiltCard from './TiltCard';
 import type { HeroTitleHandle } from './HeroTitle';
+import { usePageVisible } from '../lib/usePageVisible';
 import { useCopy } from '../i18n/LanguageContext';
 import poster from '../assets/ring/shot_idle.webp';
 
@@ -70,6 +71,9 @@ export default function HeroFight({ title }: { title: RefObject<HeroTitleHandle>
   const [reduced] = useState(
     () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
+  const visible = usePageVisible();
+  /** How far through SPAR it is, so it carries on after a break rather than starting over. */
+  const beat = useRef(0);
   const [r, setR] = useState<Round>({ a: 0, b: 0, winner: null, sparring: true, id: 0 });
 
   // Off screen it is a still picture, so it is not drawing under the rest of the page.
@@ -81,19 +85,18 @@ export default function HeroFight({ title }: { title: RefObject<HeroTitleHandle>
   }, []);
 
   useEffect(() => {
-    if (!shown || !r.sparring || reduced) return;
-    let n = 0;
+    if (!shown || !visible || !r.sparring || reduced) return;
     let timer = 0;
     const next = () => {
-      const [side, wait] = SPAR[n % SPAR.length];
-      const restart = n % SPAR.length === 0;
-      n += 1;
+      const [side, wait] = SPAR[beat.current % SPAR.length];
+      const restart = beat.current % SPAR.length === 0;
+      beat.current += 1;
       setR((cur) => (cur.sparring ? { ...cur, a: restart ? 0 : cur.a, b: restart ? 0 : cur.b, [side]: (restart ? 0 : cur[side]) + 1 } : cur));
       timer = window.setTimeout(next, wait);
     };
     timer = window.setTimeout(next, OPENING_MS);
     return () => window.clearTimeout(timer);
-  }, [shown, r.sparring, reduced]);
+  }, [shown, visible, r.sparring, reduced]);
 
   const vote = useCallback((side: Side) => {
     setR((cur) => {

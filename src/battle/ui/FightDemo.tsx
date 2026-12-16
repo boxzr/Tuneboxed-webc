@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { usePageVisible } from '../../lib/usePageVisible';
 import BoxingMatch from './BoxingMatch';
 import { cornerLoadout } from '../../fight3d/loadout';
 import type { Dance } from '../../fight3d/dances';
@@ -246,15 +247,17 @@ function devStart(): { tick: number; hold: boolean } {
 export default function FightDemo() {
   const [start] = useState(devStart);
   const [tick, setTick] = useState(start.tick);
+  const visible = usePageVisible();
 
   useEffect(() => {
     if (start.hold) return;
     // Paused for anyone who has asked for less motion. They get the opening
     // position of the first bout, which is still a readable fight card.
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!visible) return;
     const timer = setInterval(() => setTick((n) => n + 1), TICK_MS);
     return () => clearInterval(timer);
-  }, [start.hold]);
+  }, [start.hold, visible]);
 
   const fight = Math.floor(tick / BOUT_TICKS);
   const bout = BOUTS[fight % BOUTS.length];

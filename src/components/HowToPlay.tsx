@@ -1,4 +1,5 @@
 import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { usePageVisible } from '../lib/usePageVisible';
 import { Link } from 'react-router-dom';
 import BoxingMatch from '../battle/ui/BoxingMatch';
 import DemoChat, { NAME_COLORS, type ChatLine } from '../battle/ui/DemoChat';
@@ -212,14 +213,15 @@ const POSTER = {
 function useTick(key: string, ms: number, running: boolean): number {
   const [state, setState] = useState({ key, n: 0 });
   if (state.key !== key) setState({ key, n: 0 });
+  const visible = usePageVisible();
   useEffect(() => {
-    if (!running) return;
+    if (!running || !visible) return;
     const timer = window.setInterval(
       () => setState((s) => (s.key === key ? { key, n: s.n + 1 } : s)),
       ms,
     );
     return () => window.clearInterval(timer);
-  }, [key, ms, running]);
+  }, [key, ms, running, visible]);
   return state.key === key ? state.n : 0;
 }
 
