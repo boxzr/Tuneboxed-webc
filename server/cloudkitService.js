@@ -103,7 +103,6 @@ class CloudKitService {
       const url = `https://api.apple-cloudkit.com${path}`;
       
       console.log('🌐 Making CloudKit request to:', url);
-      console.log('📦 Body being sent:', bodyString);
       
       const response = await fetch(url, {
         method: 'POST',
@@ -136,7 +135,6 @@ class CloudKitService {
         }]
       };
 
-      console.log('📋 Query details:', JSON.stringify(query, null, 2));
       const result = await this.queryRecords(query);
       
       console.log('📊 Query result summary:');
@@ -153,7 +151,6 @@ class CloudKitService {
       return null;
     } catch (error) {
       console.error('Error finding user by reset token:', error);
-      console.error('Error details:', JSON.stringify(error, null, 2));
       throw error;
     }
   }
@@ -362,7 +359,7 @@ class CloudKitService {
       });
 
       const responseData = await response.json();
-      console.log('🔍 CloudKit update response:', JSON.stringify(responseData, null, 2));
+      console.log('🔍 CloudKit update response ok:', response.ok);
       
       if (!response.ok) {
         throw new Error(`Failed to update reset token: ${response.status} - ${responseData.reason || response.statusText}`);
@@ -495,7 +492,7 @@ class CloudKitService {
       });
 
       const responseData = await response.json();
-      console.log('🔍 CloudKit password update response:', JSON.stringify(responseData, null, 2));
+      console.log('🔍 CloudKit password update response ok:', response.ok);
 
       if (!response.ok) {
         throw new Error(`Failed to update password: ${response.status} - ${responseData.reason || response.statusText}`);
