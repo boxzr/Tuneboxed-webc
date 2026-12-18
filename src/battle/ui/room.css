@@ -779,6 +779,11 @@
   font-size: 0.95rem;
 }
 
+/* The chosen option sits on the light pill, so it needs the dark ink. */
+.bt-settings-panel .bt-seg__opt--on {
+  color: var(--tb-act-ink);
+}
+
 .bt-settings-panel .bt-slider__scale {
   color: var(--tb-ink);
 }
@@ -928,7 +933,8 @@
   background: rgba(255, 255, 255, 0.05);
 }
 
-.bt-seg__opt--on {  background: var(--tb-act);
+.bt-seg__opt--on {
+  background: var(--tb-act);
   color: var(--tb-act-ink);
 }
 
