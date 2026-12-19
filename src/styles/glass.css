@@ -1,0 +1,280 @@
+/* ---------- Glass ----------
+   Frosted panes with a thin lit edge, in two places only: the panel with the
+   two songs, over the ring, and the host-a-battle form. The vote buttons take
+   the same edge in their own colours. Everything else on the site is flat: more
+   panes than this read as bubbles. Loaded after ring.css. In-game rooms and the
+   stream board do not use this file. */
+:root {
+  --glass-fill: linear-gradient(160deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.05) 55%, rgba(255, 255, 255, 0.09)),
+    rgba(20, 19, 26, 0.5);
+  --glass-shadow: 0 18px 44px rgba(0, 0, 0, 0.3), inset 0 1px 1px rgba(255, 255, 255, 0.16);
+  --glass-edge: linear-gradient(135deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.14) 32%, rgba(255, 255, 255, 0.07) 62%, rgba(255, 255, 255, 0.4));
+  --glass-blue: linear-gradient(160deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.03) 60%), rgba(0, 150, 245, 0.86);
+  --glass-orange: linear-gradient(160deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.03) 60%), rgba(250, 150, 8, 0.88);
+  --glass-scene: url('../assets/ring/hall_blur.webp');
+  --glass-r: 14px;
+  --glass-in: 14px;
+}
+
+/* ---------- The pane ---------- */
+.hero .fight__hud,
+.hero .ring-form,
+.door .ring-form {
+  /* Written out: Safari before 18 ignores a variable in the prefixed one. */
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  background: var(--glass-fill);
+  border: 0;
+  border-radius: var(--glass-r);
+  box-shadow: var(--glass-shadow);
+}
+
+/* The lit edge: bright top left and bottom right, almost gone between. */
+.hero .fight__hud::before,
+.hero .ring-form::before,
+.door .ring-form::before,
+.hero__votes .htp-vote::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--glass-edge);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+/* ---------- What the form looks through to ---------- */
+.hero,
+.battle.door {
+  position: relative;
+  isolation: isolate;
+}
+
+.hero::before,
+.battle.door::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 100vw;
+  transform: translateX(-50%);
+  pointer-events: none;
+  opacity: 0.42;
+  background:
+    linear-gradient(rgba(10, 8, 16, 0) 55%, rgba(10, 8, 16, 0.85)),
+    var(--glass-scene) center / cover no-repeat;
+}
+
+.hero::before {
+  bottom: -60px;
+  background: var(--glass-scene) center / cover no-repeat;
+  -webkit-mask: linear-gradient(#000 60%, transparent);
+  mask: linear-gradient(#000 60%, transparent);
+}
+
+/* ---------- The two songs ----------
+   They ride on the picture instead of above it. */
+.hero .fight {
+  position: relative;
+}
+
+.hero .fight__hud {
+  position: absolute;
+  z-index: 6;
+  top: var(--glass-in);
+  left: var(--glass-in);
+  right: var(--glass-in);
+  padding: 12px 16px 14px;
+}
+
+.hero .fight__ring,
+.hero .hero__poster {
+  border-radius: var(--glass-r);
+}
+
+.hero .fight__artist,
+.hero .fight__round {
+  opacity: 1;
+  color: rgba(241, 238, 232, 0.78);
+}
+
+.hero .fight__bar,
+.hero .fight__seat--b .fight__bar {
+  clip-path: none;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+/* Clear of the panel: the button sits at the bottom until the winner's banner
+   needs that corner, and a combo is called just under the songs. */
+.hero .fight__sound {
+  top: auto;
+  bottom: var(--glass-in);
+  right: var(--glass-in);
+}
+
+.hero .fight__ring:has(.fight__result) .fight__sound {
+  top: 128px;
+  bottom: auto;
+}
+
+.hero .fight__combo {
+  top: 128px;
+}
+
+.hero .fight__combo--b {
+  right: 3%;
+}
+
+.hero__board .fight__ring,
+.hero__poster {
+  height: clamp(280px, calc(100svh - 268px), 820px);
+}
+
+.hero__board {
+  min-height: clamp(280px, calc(100svh - 268px), 820px);
+}
+
+.hero__votes {
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.hero__votes .htp-vote {
+  position: relative;
+  border-radius: var(--glass-r);
+  background: var(--glass-blue);
+}
+
+.hero__votes .htp-vote--b {
+  background: var(--glass-orange);
+}
+
+.hero__votes .htp-vote:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--side) 84%, white);
+}
+
+/* ---------- Host or join ---------- */
+.hero .ring-form,
+.door .ring-form {
+  --tb-r-btn: 8px;
+  position: relative;
+  box-sizing: border-box;
+  padding: 24px;
+}
+
+.ring-form .battle-input {
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  border-radius: 8px;
+  background: rgba(8, 7, 12, 0.34);
+}
+
+.ring-form .battle-input::placeholder {
+  color: rgba(241, 238, 232, 0.66);
+}
+
+/* A track with the picked side raised on it. */
+.ring-form .battle-modes {
+  position: relative;
+  margin-top: 16px;
+}
+
+.ring-form .battle-modes::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 52px;
+  border-radius: 10px;
+  background: rgba(8, 7, 12, 0.34);
+}
+
+.ring-form .battle-mode,
+.ring-form .battle-mode + .battle-mode {
+  position: relative;
+  margin: 4px;
+  width: auto;
+  height: 44px;
+  border: 0;
+  border-radius: 7px;
+  color: rgba(241, 238, 232, 0.8);
+}
+
+.ring-form .battle-mode--on,
+.ring-form .battle-mode + .battle-mode.battle-mode--on {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+.ring-form .battle-modes__note,
+.ring-form .battle-sub {
+  color: rgba(241, 238, 232, 0.78);
+}
+
+/* Play page: the hall carries on under the form. */
+.door .door__ring {
+  background: none;
+  -webkit-mask: linear-gradient(to right, transparent, #000 22%);
+  mask: linear-gradient(to right, transparent, #000 22%);
+}
+
+@media (max-width: 1000px) {
+  .hero__board .fight__ring,
+  .hero__poster {
+    height: clamp(240px, 62vw, 460px);
+  }
+
+  .hero__board {
+    min-height: clamp(240px, 62vw, 460px);
+  }
+
+  .door .door__ring {
+    -webkit-mask: linear-gradient(#000 70%, transparent);
+    mask: linear-gradient(#000 70%, transparent);
+  }
+
+  .door__side .ring-form {
+    width: calc(100% - 2 * var(--gutter));
+    margin: 0 auto 40px;
+    padding: 24px;
+  }
+}
+
+/* A phone's picture is too short to share with the songs, so they sit above it. */
+@media (max-width: 760px) {
+  .hero .fight__hud {
+    position: relative;
+    inset: auto;
+  }
+
+  .hero .fight {
+    gap: 10px;
+  }
+
+  .hero .fight__combo,
+  .hero .fight__ring:has(.fight__result) .fight__sound {
+    top: 12px;
+  }
+
+  .hero__board {
+    min-height: calc(clamp(240px, 62vw, 460px) + 96px);
+  }
+
+  .hero .ring-form,
+  .door__side .ring-form {
+    padding: 20px;
+  }
+}
+
+/* Somebody who has asked for less see-through gets solid panes. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root {
+    --glass-fill: var(--tb-surface);
+    --glass-blue: var(--tb-blue);
+    --glass-orange: var(--tb-orange);
+  }
+}

@@ -13,18 +13,18 @@ import About from './pages/About';
 import Winners from './pages/Winners';
 import HowToPlayPage from './pages/HowToPlayPage';
 import Stats from './components/Stats';
-import Reveal from './components/Reveal';
 import HeroTitle, { type HeroTitleHandle } from './components/HeroTitle';
 import HeroFight from './components/HeroFight';
 import BoxerBuilder from './components/BoxerBuilder';
 import TiltCard from './components/TiltCard';
 import WhenNear from './components/WhenNear';
-import { CONTENT_PAGES } from './pages/PageLayout';
+import { CONTENT_PAGES, CONTACT_EMAIL } from './pages/PageLayout';
 import LanguagePicker from './i18n/LanguagePicker';
 import { useCopy } from './i18n/LanguageContext';
 import './battle/battle.css';
 import './pages/pages.css';
 import './styles/ring.css';
+import './styles/glass.css';
 import jabShot from './assets/ring/shot_jab.webp';
 import comboShot from './assets/ring/shot_combo.webp';
 import koShot from './assets/ring/shot_ko.webp';
@@ -206,7 +206,7 @@ function MainWebsite() {
         </section>
       </main>
 
-      <Reveal as="div">
+      <div>
         <footer className="page-footer">
           {/* Same list the sitemap is built from, so every content page is
               reachable by a crawler from the home page. */}
@@ -219,10 +219,11 @@ function MainWebsite() {
             <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer">
               {nav.iosApp}
             </a>
+            <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
           </nav>
           <p>Aura Brand LLC © {new Date().getFullYear()}</p>
         </footer>
-      </Reveal>
+      </div>
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { useCopy } from '../i18n/LanguageContext';
 import { cornerLoadout, readLocalLoadout } from '../fight3d/loadout';
 import '../battle/battle.css';
 import '../styles/ring.css';
+import '../styles/glass.css';
 
 const FightCanvas = lazy(() => import('../fight3d/FightCanvas'));
 

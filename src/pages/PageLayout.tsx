@@ -25,6 +25,7 @@ const PAGE_ART: Record<string, string> = {
 };
 
 export const APP_STORE_URL = 'https://apps.apple.com/us/app/tuneboxed/id6747647968';
+export const CONTACT_EMAIL = 'jonah@tuneboxed.com';
 
 /** Every content route, in the order they appear in the footer and sitemap. Labels come from `copy.nav`. */
 export const CONTENT_PAGES = [
@@ -132,7 +133,7 @@ export default function PageLayout({
         ))}
       </main>
 
-      <Reveal as="div">
+      <div>
         <footer className="page-footer">
           <nav className="page-footer-links">
             {CONTENT_PAGES.map((p) => (
@@ -143,10 +144,11 @@ export default function PageLayout({
             <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer">
               {nav.iosApp}
             </a>
+            <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
           </nav>
           <p>Aura Brand LLC © {new Date().getFullYear()}</p>
         </footer>
-      </Reveal>
+      </div>
     </div>
   );
 }
