@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { KO_QUORUM } from '../battle/fight';
 import BoxingMatch from '../battle/ui/BoxingMatch';
 import { CrownIcon } from '../battle/ui/icons';
 import RollingNumber from '../components/RollingNumber';
 import { defaultLoadout } from '../fight3d/loadout';
 import {
+  type BoutPicks,
   type DailyBout,
   type DailyFightCard,
   type DailyFighter,
+  boutKey,
   bracketFor,
+  championOf,
+  nextOpenBout,
   roundTitle,
   fetchDailyFight,
-  isBye,
 } from '../lib/dailyFight';
 import { supabaseConfigured } from '../lib/supabase';
 import './dailyFight.css';
@@ -18,24 +22,45 @@ import './dailyFight.css';
 /**
  * The app's nightly fight as a room a streamer opens and starts.
  *
- * Phones publish the card during the fight window; this page replays it.
- * Likes already decided every bout, so there is no voting here: each corner
- * walks out to its song, the likes count up as punches, and the result lands.
+ * Phones publish the card during the fight window: the day's top 16 songs,
+ * seeded by likes. Nothing is decided ahead of time. Each corner walks out to
+ * its song, then the host crowns the song they think is best, and the winner
+ * moves on. The next round is drawn once every bout in the round is picked.
  */
 
 const TICK_MS = 500;
 /** Each corner walks out to 12 seconds of its song. */
 const WALK_TICKS = 24;
-const BELL_TICKS = 4;
-const FIGHT_TICKS = 16;
+/** How long a result stays up before the next fight walks out. */
 const RESULT_TICKS = 10;
-const INTRO_TICKS = WALK_TICKS * 2 + BELL_TICKS;
-const BOUT_TICKS = INTRO_TICKS + FIGHT_TICKS + RESULT_TICKS;
 const WALK_SECONDS = (WALK_TICKS * TICK_MS) / 1000;
 
 type Screen = 'loading' | 'empty' | 'error' | 'bracket' | 'fight' | 'champion';
 
-const boutKey = (b: DailyBout) => `${b.round}-${b.index}`;
+const HOST_NAME = 'The host';
+const PICKS_KEY = 'tb-daily-fight-picks';
+
+/** Picks only count for the card they were made on. */
+const cardSignature = (card: DailyFightCard) =>
+  `${card.day}|${card.fighters.map((f) => `${f.seed}:${f.title}:${f.artist}`).join('|')}`;
+
+/** A refresh in the middle of a stream keeps the picks made so far. */
+function savedPicks(card: DailyFightCard): BoutPicks {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(PICKS_KEY) ?? 'null');
+    return saved && saved.card === cardSignature(card) && saved.picks ? (saved.picks as BoutPicks) : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePicks(card: DailyFightCard, picks: BoutPicks) {
+  try {
+    window.localStorage.setItem(PICKS_KEY, JSON.stringify({ card: cardSignature(card), picks }));
+  } catch {
+    // Private windows can refuse storage. The picks still hold until a refresh.
+  }
+}
 
 function formatDay(day: string): string {
   const [y, m, d] = day.split('-').map(Number);
@@ -49,10 +74,13 @@ function formatDay(day: string): string {
 export default function DailyFightRoom() {
   const [card, setCard] = useState<DailyFightCard | null>(null);
   const [screen, setScreen] = useState<Screen>('loading');
-  const [boutIndex, setBoutIndex] = useState(0);
+  const [picks, setPicks] = useState<BoutPicks>({});
+  /** The bout in the ring. It stays put while its result is on screen. */
+  const [activeKey, setActiveKey] = useState<string | null>(null);
   const [step, setStep] = useState(0);
+  /** The tick the host crowned a song on, or null while the bout is open. */
+  const [pickedAt, setPickedAt] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
-  const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const audio = useRef<HTMLAudioElement | null>(null);
 
   const load = useCallback(async () => {
@@ -60,6 +88,7 @@ export default function DailyFightRoom() {
     try {
       const next = await fetchDailyFight();
       setCard(next);
+      setPicks(next ? savedPicks(next) : {});
       setScreen(next && next.fighters.length >= 2 ? 'bracket' : 'empty');
     } catch {
       setScreen('error');
@@ -72,24 +101,44 @@ export default function DailyFightRoom() {
     else setScreen('error');
   }, [load]);
 
-  const rounds = useMemo(() => (card ? bracketFor(card.fighters) : []), [card]);
-  const playOrder = useMemo(() => rounds.flat().filter((b) => !isBye(b)), [rounds]);
-  const champion = rounds.length ? rounds[rounds.length - 1][0].winner : null;
-  const bout = playOrder[boutIndex] ?? null;
+  const rounds = useMemo(() => (card ? bracketFor(card.fighters, picks) : []), [card, picks]);
+  const champion = championOf(rounds);
+  const bout = useMemo(
+    () => rounds.flat().find((b) => boutKey(b) === activeKey) ?? null,
+    [rounds, activeKey],
+  );
+  const fights = rounds.flat().filter((b) => !b.bye);
+  const picked = fights.filter((b) => b.winner).length;
 
-  const reveal = useCallback((b: DailyBout) => {
-    setRevealed((prev) => new Set(prev).add(boutKey(b)));
-  }, []);
-
-  const finishBout = useCallback(() => {
-    if (bout) reveal(bout);
-    if (boutIndex + 1 < playOrder.length) {
-      setBoutIndex((i) => i + 1);
+  /** Walk out the next bout that has no winner, or crown the champion. */
+  const openNext = useCallback(
+    (from: DailyBout[][]) => {
+      const next = nextOpenBout(from);
       setStep(0);
-    } else {
-      setScreen('champion');
-    }
-  }, [bout, boutIndex, playOrder.length, reveal]);
+      setPickedAt(null);
+      setPaused(false);
+      if (next) {
+        setActiveKey(boutKey(next));
+        setScreen('fight');
+      } else {
+        setActiveKey(null);
+        audio.current?.pause();
+        setScreen(championOf(from) ? 'champion' : 'bracket');
+      }
+    },
+    [],
+  );
+
+  const crown = useCallback(
+    (side: 'a' | 'b') => {
+      if (!card || !bout || bout.winner) return;
+      const next = { ...picks, [boutKey(bout)]: side === 'a' ? 'red' : 'blue' } as BoutPicks;
+      setPicks(next);
+      savePicks(card, next);
+      setPickedAt(step);
+    },
+    [card, bout, picks, step],
+  );
 
   useEffect(() => {
     if (screen !== 'fight' || paused) return;
@@ -97,11 +146,13 @@ export default function DailyFightRoom() {
     return () => window.clearInterval(timer);
   }, [screen, paused]);
 
+  // The result holds for a moment, then the next fight walks out.
   useEffect(() => {
-    if (screen === 'fight' && step >= BOUT_TICKS) finishBout();
-  }, [screen, step, finishBout]);
+    if (screen === 'fight' && pickedAt !== null && step >= pickedAt + RESULT_TICKS) openNext(rounds);
+  }, [screen, pickedAt, step, openNext, rounds]);
 
-  const walking = screen === 'fight' && step < WALK_TICKS * 2;
+  const decided = Boolean(bout?.winner);
+  const walking = screen === 'fight' && !decided && step < WALK_TICKS * 2;
   const walker: 'a' | 'b' = step < WALK_TICKS ? 'a' : 'b';
   const walkingFighter = bout ? (walker === 'a' ? bout.red : bout.blue) : null;
 
@@ -124,21 +175,19 @@ export default function DailyFightRoom() {
 
   useEffect(() => () => audio.current?.pause(), []);
 
-  const start = () => {
-    setRevealed(new Set());
-    setBoutIndex(0);
-    setStep(0);
-    setPaused(false);
-    setScreen('fight');
+  const startOver = () => {
+    if (!card) return;
+    if (picked > 0 && !window.confirm('Clear every pick and start the bracket again?')) return;
+    setPicks({});
+    savePicks(card, {});
+    openNext(bracketFor(card.fighters, {}));
   };
 
-  const skipBout = () => finishBout();
-
-  const skipToChampion = () => {
-    playOrder.forEach(reveal);
-    audio.current?.pause();
-    setScreen('champion');
-  };
+  /** Jump past the walkouts to the pick, or past a result to the next fight. */
+  const skipAhead = useCallback(() => {
+    if (decided) openNext(rounds);
+    else setStep((s) => Math.max(s, WALK_TICKS * 2));
+  }, [decided, openNext, rounds]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -147,12 +196,12 @@ export default function DailyFightRoom() {
         e.preventDefault();
         setPaused((p) => !p);
       } else if (e.key === 'ArrowRight') {
-        finishBout();
+        skipAhead();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [screen, finishBout]);
+  }, [screen, skipAhead]);
 
   if (screen === 'loading') {
     return (
@@ -191,14 +240,14 @@ export default function DailyFightRoom() {
           <h1 className="df-champ__title">{champion.title}</h1>
           <p className="df-champ__artist">{champion.artist}</p>
           <p className="df-muted">
-            Picked by @{champion.by} · <RollingNumber value={champion.likes} countUpOnView /> likes
+            Shared by @{champion.by} · <RollingNumber value={champion.likes} countUpOnView /> likes
           </p>
           <div className="df-row">
             <button className="df-btn" onClick={() => setScreen('bracket')}>
               See the bracket
             </button>
-            <button className="df-btn df-btn--ghost" onClick={start}>
-              Play it again
+            <button className="df-btn df-btn--ghost" onClick={startOver}>
+              Pick again
             </button>
           </div>
         </div>
@@ -207,27 +256,24 @@ export default function DailyFightRoom() {
   }
 
   if (screen === 'fight' && bout && bout.red && bout.blue) {
-    const intro = step < INTRO_TICKS;
-    const fighting = step >= INTRO_TICKS && step < INTRO_TICKS + FIGHT_TICKS;
-    const through = intro ? 0 : Math.min(1, (step - INTRO_TICKS + 1) / FIGHT_TICKS);
-    const eased = 1 - Math.pow(1 - through, 2);
+    // No tallies: likes seeded the draw and the host decides the bout. The
+    // pick lands as a shutout, so the crowned song wins by knockout.
     const corner = (f: DailyFighter, ballot: number) => ({
       name: `@${f.by || 'tuneboxed'}`,
       loadout: defaultLoadout(f.by || f.title),
       songTitle: f.title,
       songArtist: f.artist,
       artworkUrl: f.artworkUrl,
-      votes: Math.round(f.likes * eased),
+      votes: bout.winner === f ? KO_QUORUM : 0,
       ballotNumber: ballot,
     });
-    const decided = !intro && !fighting;
     return (
       <main className="df-room df-room--fight">
         <BoxingMatch
           a={corner(bout.red, 1)}
           b={corner(bout.blue, 2)}
           phase={walking ? 'playing' : decided ? 'revealed' : 'judging'}
-          winner={decided ? (bout.winner === bout.red ? 'a' : 'b') : null}
+          winner={bout.winner ? (bout.winner === bout.red ? 'a' : 'b') : null}
           nowPlaying={walking ? walker : null}
           walkSeconds={WALK_SECONDS}
           walkOffset={walking ? ((step % WALK_TICKS) * TICK_MS) / 1000 : 0}
@@ -235,15 +281,16 @@ export default function DailyFightRoom() {
           sound
           chatChannel={null}
           roundLabel={roundTitle(bout.round, rounds.length)}
-          scoreUnit="likes"
+          judgeName={HOST_NAME}
+          onPick={crown}
         />
         <div className="df-controls" role="toolbar" aria-label="Fight controls">
           <span className="df-controls__count">
-            Fight {boutIndex + 1} of {playOrder.length}
+            Fight {Math.min(fights.length, decided ? picked : picked + 1)} of {fights.length}
           </span>
-          <button onClick={() => setPaused((p) => !p)}>{paused ? 'Resume' : 'Pause'}</button>
-          <button onClick={skipBout}>Next fight</button>
-          <button onClick={skipToChampion}>Skip to champion</button>
+          {walking && <button onClick={() => setPaused((p) => !p)}>{paused ? 'Resume' : 'Pause'}</button>}
+          {walking && <button onClick={skipAhead}>Skip to the pick</button>}
+          {decided && <button onClick={skipAhead}>Next fight</button>}
           <button
             onClick={() => {
               audio.current?.pause();
@@ -257,11 +304,7 @@ export default function DailyFightRoom() {
     );
   }
 
-  const started = revealed.size > 0 && revealed.size < playOrder.length;
-  const feederDone = (r: number, i: number) => {
-    const feeder = rounds[r - 1][i];
-    return isBye(feeder) || revealed.has(boutKey(feeder));
-  };
+  const started = picked > 0 && !champion;
   return (
     <main className="df-room">
       <header className="df-head">
@@ -269,18 +312,20 @@ export default function DailyFightRoom() {
           <p className="df-kicker">TuneBoxed Daily Fight · {formatDay(card.day)}</p>
           <h1 className="df-title">{card.genre}</h1>
           <p className="df-muted">
-            Tonight's top {card.fighters.length} songs from the app. Likes already picked every
-            winner, so press start and let it play out.
+            Tonight's top {card.fighters.length} songs from the app.{' '}
+            {picked === 0
+              ? 'No winners are picked yet. Press start, hear both songs, and crown the one you think is best.'
+              : `${picked} of ${fights.length} fights picked.`}
           </p>
         </div>
         <div className="df-row">
           {started && (
-            <button className="df-btn" onClick={() => setScreen('fight')}>
+            <button className="df-btn" onClick={() => openNext(rounds)}>
               Keep going
             </button>
           )}
-          <button className={started ? 'df-btn df-btn--ghost' : 'df-btn'} onClick={start}>
-            {started ? 'Start over' : 'Start'}
+          <button className={started ? 'df-btn df-btn--ghost' : 'df-btn'} onClick={startOver}>
+            {started || champion ? 'Start over' : 'Start'}
           </button>
         </div>
       </header>
@@ -290,35 +335,30 @@ export default function DailyFightRoom() {
           <section key={r} className="df-round">
             <h2 className="df-round__name">{roundTitle(r, rounds.length)}</h2>
             <div className="df-round__bouts">
-              {round.map((b) => {
-                const shown = revealed.has(boutKey(b)) || (r === 0 && isBye(b));
-                return (
-                  <div key={boutKey(b)} className="df-bout">
-                    {[b.red, b.blue]
-                      .map((f, i) => (r === 0 || feederDone(r, b.index * 2 + i) ? f : null))
-                      .map((f, i) => (
-                      <div
-                        key={i}
-                        className={`df-slot${shown && f && f === b.winner ? ' df-slot--won' : ''}${
-                          shown && f && f !== b.winner ? ' df-slot--lost' : ''
-                        }`}
-                      >
-                        {f ? (
-                          <>
-                            <span className="df-slot__seed">{f.seed}</span>
-                            <span className="df-slot__text">
-                              <span className="df-slot__title">{f.title}</span>
-                              <span className="df-slot__artist">{f.artist}</span>
-                            </span>
-                          </>
-                        ) : (
-                          <span className="df-slot__text df-muted">{r === 0 ? 'Bye' : '—'}</span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                );
-              })}
+              {round.map((b) => (
+                <div key={boutKey(b)} className="df-bout">
+                  {[b.red, b.blue].map((f, i) => (
+                    <div
+                      key={i}
+                      className={`df-slot${b.winner && f && f === b.winner ? ' df-slot--won' : ''}${
+                        b.winner && f && f !== b.winner ? ' df-slot--lost' : ''
+                      }`}
+                    >
+                      {f ? (
+                        <>
+                          <span className="df-slot__seed">{f.seed}</span>
+                          <span className="df-slot__text">
+                            <span className="df-slot__title">{f.title}</span>
+                            <span className="df-slot__artist">{f.artist}</span>
+                          </span>
+                        </>
+                      ) : (
+                        <span className="df-slot__text df-muted">{b.bye && i === 1 ? 'Bye' : '—'}</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ))}
             </div>
           </section>
         ))}

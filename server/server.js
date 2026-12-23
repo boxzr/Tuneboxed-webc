@@ -673,6 +673,11 @@ app.post('/api/reset-password', rateLimit('reset-password', 10, 15 * 60 * 1000),
 
 // 🎯 The new simplified /api/reset-password endpoint above replaces all previous complex endpoints
 
+// 🎟️ INVITES - join.tuneboxed.com/<username>: the page and the link-preview card
+require('./invite').mountInvites(app, {
+  findUserByUsername, supabaseRequest, supabaseUrl: SUPABASE_URL, rateLimit, normalizeUsername
+});
+
 // Start server
 const port = process.env.PORT || SERVER_CONFIG.port;
 app.listen(port, () => {
